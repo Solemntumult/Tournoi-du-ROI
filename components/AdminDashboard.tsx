@@ -153,6 +153,8 @@ export function AdminDashboard({
 
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
+        createdChallenges?: number;
+        roundOpenError?: string | null;
       };
 
       if (!response.ok) {
@@ -165,7 +167,7 @@ export function AdminDashboard({
 
       setActionMessage({
         kind: "ok",
-        text: `Tirage des poules effectué pour « ${tournament.name} ».`,
+        text: `Tirage des poules effectué pour « ${tournament.name} » — journée n°1 lancée (${payload.createdChallenges ?? 0} défis Lichess créés)${payload.roundOpenError ? `. Note : ${payload.roundOpenError}` : "."}`,
         id: tournament.id,
       });
       router.refresh();

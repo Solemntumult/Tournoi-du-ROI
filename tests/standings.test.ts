@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeGroupStandings,
+  hasBlockingQualificationTie,
   rankBestThirds,
   type StandingPlayer,
 } from "@/lib/standings";
@@ -120,5 +121,34 @@ describe("classement des meilleurs troisièmes", () => {
 
     const best = rankBestThirds([groupA, groupB, groupC], 2);
     expect(best.map((r) => r.playerId)).toEqual(["c3", "a3", "b3"]);
+  });
+});
+
+describe("détection d'égalité bloquante à la qualification", () => {
+  it("détecte une égalité parfaite entre la 2e et la 3e place d'une poule", () => {
+    // Tout le monde fait nulle : égalité parfaite entre Q=2 et Q+1=3
+    const group = computeGroupStandings(players, [
+      { whitePlayerId: "a", blackPlayerId: "b", result: "draw" },
+      { whitePlayerId: "a", blackPlayerId: "c", result: "draw" },
+      { whitePlayerId: "a", blackPlayerId: "d", result: "draw" },
+      { whitePlayerId: "b", blackPlayerId: "c", result: "draw" },
+      { whitePlayerId: "b", blackPlayerId: "d", result: "draw" },
+      { whitePlayerId: "c", blackPlayerId: "d", result: "draw" },
+    ]);
+
+    expect(hasBlockingQualificationTie([group], 2, 0)).toBe(true);
+  });
+
+  it("autorise le lancement automatique quand les 2 premiers sont clairement détachés", () => {
+    const group = computeGroupStandings(players, [
+      { whitePlayerId: "a", blackPlayerId: "b", result: "white" },
+      { whitePlayerId: "a", blackPlayerId: "c", result: "white" },
+      { whitePlayerId: "a", blackPlayerId: "d", result: "white" },
+      { whitePlayerId: "b", blackPlayerId: "c", result: "white" },
+      { whitePlayerId: "b", blackPlayerId: "d", result: "white" },
+      { whitePlayerId: "c", blackPlayerId: "d", result: "draw" }, // C et D à égalité mais 3e/4e
+    ]);
+
+    expect(hasBlockingQualificationTie([group], 2, 0)).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import {
   fetchLichessUser,
 } from "@/lib/lichess";
 import { checkAndRecordRegistrationRateLimit } from "@/lib/rate-limit";
+import { drawTournamentGroups } from "@/lib/sync";
 import { registerPlayerSchema } from "@/lib/tournament-rules";
 
 const uuidSchema = z.string().uuid();
@@ -189,5 +190,39 @@ export async function POST(
       createdAt: players.createdAt,
     });
 
-  return NextResponse.json({ player: created }, { status: 201 });
+  // Lancement automatique dès que le dernier joueur prévu est inscrit.
+  let autoStarted = false;
+  let createdChallenges = 0;
+  let roundOpenError: string | null = null;
+
+  const totalAfterInsert = await db
+    .select({ id: players.id })
+    .from(players)
+    .where(eq(players.tournamentId, tournamentId));
+
+  if (totalAfterInsert.length >= tournament.playerCount) {
+    try {
+      const startResult = await drawTournamentGroups(tournamentId, {
+        allowIncomplete: false,
+      });
+      autoStarted = startResult.drawn;
+      createdChallenges = startResult.createdChallenges;
+      roundOpenError = startResult.roundOpenError;
+    } catch (err) {
+      roundOpenError =
+        err instanceof Error
+          ? err.message
+          : "Le lancement automatique sera repris au prochain chargement.";
+    }
+  }
+
+  return NextResponse.json(
+    {
+      player: created,
+      autoStarted,
+      createdChallenges,
+      roundOpenError,
+    },
+    { status: 201 }
+  );
 }

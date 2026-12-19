@@ -48,7 +48,9 @@ export default async function TournamentPage({
   const isOpen = tournament.status === "inscriptions";
   const isFull = players.length >= tournament.playerCount;
   const syncEnabled =
-    tournament.status === "poules" || tournament.status === "phase_finale";
+    tournament.status === "poules" ||
+    tournament.status === "phase_finale" ||
+    (isOpen && isFull);
 
   const effectivePlayerCount =
     groups.length > 0 ? players.length : tournament.playerCount;

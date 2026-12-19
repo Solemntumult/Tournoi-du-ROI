@@ -20,6 +20,11 @@ export function RegistrationForm({
     displayName: string;
     lichessUsernameDisplay: string;
   } | null>(null);
+  const [autoStartInfo, setAutoStartInfo] = useState<{
+    autoStarted: boolean;
+    createdChallenges: number;
+    roundOpenError: string | null;
+  } | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,6 +44,9 @@ export function RegistrationForm({
           displayName: string;
           lichessUsernameDisplay: string;
         };
+        autoStarted?: boolean;
+        createdChallenges?: number;
+        roundOpenError?: string | null;
       };
 
       if (!response.ok || !payload.player) {
@@ -47,6 +55,13 @@ export function RegistrationForm({
       }
 
       setRegistered(payload.player);
+      if (payload.autoStarted) {
+        setAutoStartInfo({
+          autoStarted: true,
+          createdChallenges: payload.createdChallenges ?? 0,
+          roundOpenError: payload.roundOpenError ?? null,
+        });
+      }
       setDisplayName("");
       setLichessUsername("");
       router.refresh();
@@ -61,20 +76,45 @@ export function RegistrationForm({
     return (
       <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-6 space-y-3">
         <h2 className="text-base font-semibold text-emerald-950">
-          Inscription enregistrée
+          {autoStartInfo?.autoStarted
+            ? "Inscription enregistrée — Le tournoi est lancé"
+            : "Inscription enregistrée"}
         </h2>
         <p className="text-sm text-emerald-900">
           <strong>{registered.displayName}</strong> est inscrit au tournoi{" "}
           <strong>{tournamentName}</strong> avec le compte Lichess{" "}
           <strong>{registered.lichessUsernameDisplay}</strong>.
         </p>
+        {autoStartInfo?.autoStarted ? (
+          <p className="text-sm text-emerald-900">
+            Tous les joueurs sont inscrits : le tirage des poules et les matchs
+            de la journée n°1 ont été lancés automatiquement
+            {autoStartInfo.createdChallenges > 0
+              ? ` (${autoStartInfo.createdChallenges} défis Lichess créés).`
+              : "."}
+          </p>
+        ) : null}
+        {autoStartInfo?.roundOpenError ? (
+          <p className="text-xs text-amber-900">
+            Certains défis Lichess seront créés automatiquement au prochain
+            rafraîchissement ({autoStartInfo.roundOpenError}).
+          </p>
+        ) : null}
         <div className="flex flex-wrap gap-4 pt-1 text-sm">
           <Link
             href={`/t/${tournamentId}`}
             className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
           >
-            Voir la page du tournoi
+            Voir les poules et le classement
           </Link>
+          {autoStartInfo?.autoStarted ? (
+            <Link
+              href={`/t/${tournamentId}/matchs`}
+              className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+            >
+              Voir les matchs
+            </Link>
+          ) : null}
         </div>
       </section>
     );

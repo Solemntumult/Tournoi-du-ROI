@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { players, tournaments } from "@/db/schema";
 import { RegistrationForm } from "@/components/RegistrationForm";
+import { AutoSync } from "@/components/AutoSync";
 
 export const dynamic = "force-dynamic";
 
@@ -65,12 +66,37 @@ export default async function RegistrationPage({
       </div>
 
       {!isOpen ? (
-        <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
-          Les inscriptions pour ce tournoi sont fermées.
+        <section className="rounded-lg border border-line bg-surface p-6 space-y-3 text-sm text-ink-secondary">
+          <p>Les inscriptions pour ce tournoi sont fermées.</p>
+          <div className="flex flex-wrap gap-4">
+            <Link
+              href={`/t/${tournament.id}`}
+              className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+            >
+              Voir les poules et le classement
+            </Link>
+            <Link
+              href={`/t/${tournament.id}/matchs`}
+              className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+            >
+              Voir les matchs
+            </Link>
+          </div>
         </section>
       ) : isFull ? (
-        <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
-          Ce tournoi est complet ({tournament.playerCount} joueurs inscrits).
+        <section className="rounded-lg border border-line bg-surface p-6 space-y-3 text-sm text-ink-secondary">
+          <AutoSync tournamentId={tournament.id} enabled={true} />
+          <p>
+            Ce tournoi est complet ({tournament.playerCount} joueurs inscrits).
+            Le lancement automatique des poules et de la journée n°1 est en
+            cours.
+          </p>
+          <Link
+            href={`/t/${tournament.id}`}
+            className="inline-flex font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+          >
+            Ouvrir la page du tournoi
+          </Link>
         </section>
       ) : (
         <RegistrationForm

@@ -214,3 +214,52 @@ export function rankBestThirds(
 
   return candidates;
 }
+
+/**
+ * Indique si une égalité non départagée (points, confrontation directe et
+ * nombre de victoires identiques) affecte directement la limite de qualification
+ * d'une poule (entre la Q-ième et la (Q+1)-ième place) ou des meilleurs 3e.
+ */
+export function hasBlockingQualificationTie(
+  standingsByGroup: readonly StandingRow[][],
+  qualifiersPerGroup: number,
+  bestThirdsNeeded: number
+): boolean {
+  for (const standings of standingsByGroup) {
+    if (standings.length <= qualifiersPerGroup) continue;
+    const lastQualified = standings[qualifiersPerGroup - 1];
+    const firstOut = standings[qualifiersPerGroup];
+    if (
+      lastQualified &&
+      firstOut &&
+      lastQualified.points === firstOut.points &&
+      lastQualified.needsTiebreakDecision &&
+      firstOut.needsTiebreakDecision
+    ) {
+      return true;
+    }
+  }
+
+  if (bestThirdsNeeded > 0) {
+    const thirds = rankBestThirds(standingsByGroup, qualifiersPerGroup);
+    if (thirds.length > bestThirdsNeeded) {
+      const lastIn = thirds[bestThirdsNeeded - 1];
+      const firstOut = thirds[bestThirdsNeeded];
+      if (
+        lastIn &&
+        firstOut &&
+        lastIn.played > 0 &&
+        firstOut.played > 0 &&
+        Math.abs(lastIn.points / lastIn.played - firstOut.points / firstOut.played) <
+          1e-9 &&
+        lastIn.points === firstOut.points &&
+        lastIn.wins === firstOut.wins &&
+        lastIn.draws === firstOut.draws
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
