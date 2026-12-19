@@ -1,4 +1,4 @@
-import { desc, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { matches, players, tournaments } from "@/db/schema";
 import { isAdminAuthConfigured, isAdminAuthenticated } from "@/lib/auth";
@@ -25,25 +25,61 @@ export default async function AdminPage() {
   let items: AdminTournamentSummary[] = [];
   const db = getDb();
   if (db) {
-    const rows = await db
-      .select({
-        id: tournaments.id,
-        name: tournaments.name,
-        status: tournaments.status,
-        playerCount: tournaments.playerCount,
-        groupCount: tournaments.groupCount,
-        qualifiersPerGroup: tournaments.qualifiersPerGroup,
-        clockLimitSeconds: tournaments.clockLimitSeconds,
-        clockIncrementSeconds: tournaments.clockIncrementSeconds,
-        currentGroupRound: tournaments.currentGroupRound,
-        registeredCount: sql<number>`(select count(*)::int from ${players} where ${players.tournamentId} = ${tournaments.id})`,
-        maxGroupRound: sql<number>`coalesce((select max(${matches.round})::int from ${matches} where ${matches.tournamentId} = ${tournaments.id} and ${matches.phase} = 'poule'), 0)`,
-        pendingGroupMatches: sql<number>`(select count(*)::int from ${matches} where ${matches.tournamentId} = ${tournaments.id} and ${matches.phase} = 'poule' and ${matches.status} not in ('termine', 'annule'))`,
-      })
-      .from(tournaments)
-      .orderBy(desc(tournaments.createdAt));
+    const [tournamentRows, playerCounts, groupMatchStats] = await Promise.all([
+      db
+        .select({
+          id: tournaments.id,
+          name: tournaments.name,
+          status: tournaments.status,
+          playerCount: tournaments.playerCount,
+          groupCount: tournaments.groupCount,
+          qualifiersPerGroup: tournaments.qualifiersPerGroup,
+          clockLimitSeconds: tournaments.clockLimitSeconds,
+          clockIncrementSeconds: tournaments.clockIncrementSeconds,
+          currentGroupRound: tournaments.currentGroupRound,
+        })
+        .from(tournaments)
+        .orderBy(desc(tournaments.createdAt)),
+      db
+        .select({
+          tournamentId: players.tournamentId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(players)
+        .groupBy(players.tournamentId),
+      db
+        .select({
+          tournamentId: matches.tournamentId,
+          maxRound: sql<number>`coalesce(max(${matches.round})::int, 0)`,
+          pendingCount: sql<number>`count(*) filter (where ${matches.status} not in ('termine', 'annule'))::int`,
+        })
+        .from(matches)
+        .where(eq(matches.phase, "poule"))
+        .groupBy(matches.tournamentId),
+    ]);
 
-    items = rows;
+    const playerCountByTournament = new Map(
+      playerCounts.map((row) => [row.tournamentId, Number(row.count) || 0])
+    );
+    const matchStatsByTournament = new Map(
+      groupMatchStats.map((row) => [
+        row.tournamentId,
+        {
+          maxGroupRound: Number(row.maxRound) || 0,
+          pendingGroupMatches: Number(row.pendingCount) || 0,
+        },
+      ])
+    );
+
+    items = tournamentRows.map((row) => {
+      const stats = matchStatsByTournament.get(row.id);
+      return {
+        ...row,
+        registeredCount: playerCountByTournament.get(row.id) ?? 0,
+        maxGroupRound: stats?.maxGroupRound ?? 0,
+        pendingGroupMatches: stats?.pendingGroupMatches ?? 0,
+      };
+    });
   }
 
   return <AdminDashboard tournaments={items} />;
