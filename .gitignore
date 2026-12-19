@@ -1,0 +1,31 @@
+# Dépendances
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build
+
+# Divers
+.DS_Store
+*.pem
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Variables d'environnement
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel
+
+# Drizzle migrations locales temporaires si besoin
+# (conserver /drizzle une fois les migrations générées)
