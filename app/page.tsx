@@ -72,9 +72,9 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-8">
-      <section className="space-y-2 border-b border-line pb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-          Tournois
+      <section className="space-y-3 border-b border-line pb-8">
+        <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+          Tournoi du Roi
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-ink-secondary sm:text-base">
           Gestion automatisée des inscriptions, des poules, des appariements et

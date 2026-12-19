@@ -354,7 +354,7 @@ export function AdminDashboard({
         </div>
 
         <form onSubmit={handleCreate} className="space-y-5">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label
               htmlFor="tournament-name"
               className="block text-sm font-medium text-ink"
@@ -367,10 +367,10 @@ export function AdminDashboard({
               required
               minLength={3}
               maxLength={80}
-              placeholder="Ex. Tournoi du Roi — Édition 1"
+              placeholder="Tournoi du Roi"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+              className="w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-xl font-semibold tracking-tight text-ink placeholder:text-ink-muted/70 outline-none focus:border-accent sm:text-2xl"
             />
           </div>
 

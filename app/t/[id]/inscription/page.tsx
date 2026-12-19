@@ -53,12 +53,14 @@ export default async function RegistrationPage({
         >
           ← Retour au tournoi
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">
+        <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
           Inscription
+        </p>
+        <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+          {tournament.name}
         </h1>
         <p className="text-sm text-ink-secondary tabular-nums">
-          {tournament.name} · {registeredCount} / {tournament.playerCount}{" "}
-          inscrits
+          {registeredCount} / {tournament.playerCount} inscrits
         </p>
       </div>
 

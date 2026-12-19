@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Tournois d'échecs — Lichess",
+  title: "Tournoi du Roi — Club d'échecs d'Epac",
   description:
     "Plateforme de gestion de tournois d'échecs (phase de poules et élimination directe) connectée à Lichess.",
 };
@@ -27,9 +27,9 @@ export default function RootLayout({
           <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
             <Link
               href="/"
-              className="text-base font-semibold tracking-tight text-ink hover:text-accent transition-colors"
+              className="text-lg font-semibold tracking-tight text-ink hover:text-accent transition-colors"
             >
-              Tournois Lichess
+              Tournoi du Roi
             </Link>
             <nav className="flex items-center gap-5 text-sm">
               <Link
@@ -54,8 +54,8 @@ export default function RootLayout({
 
         <footer className="border-t border-line bg-surface">
           <div className="mx-auto flex max-w-5xl flex-col gap-1 px-4 py-5 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <span>Organisation de tournois d&apos;échecs via l&apos;API Lichess</span>
-            <span>Parties jouées exclusivement sur lichess.org</span>
+            <span>Club d&apos;échecs d&apos;Epac</span>
+            <span>Année 2026-2027</span>
           </div>
         </footer>
       </body>
