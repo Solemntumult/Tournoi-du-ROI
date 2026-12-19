@@ -1,6 +1,14 @@
 import { z } from "zod";
 
-const POWER_OF_TWO_ALLOWED = new Set([2, 4, 8, 16]);
+const POWER_OF_TWO_TARGETS = [2, 4, 8, 16] as const;
+
+export interface BracketPlan {
+  directQualifiers: number; // G * Q
+  bestExtraNeeded: number; // nombre de meilleurs (Q+1)-ièmes (ex: meilleurs 3e si Q=2)
+  targetBracketSize: number; // 2, 4, 8 ou 16
+  valid: boolean;
+  reason: string | null;
+}
 
 /**
  * Calcule la répartition des N joueurs dans G poules de tailles différant d'au plus 1.
@@ -14,14 +22,104 @@ export function computeGroupSizes(playerCount: number, groupCount: number): numb
 }
 
 /**
- * Vérifie si un entier correspond au nombre de qualifiés autorisé en phase finale.
+ * Vérifie si un entier correspond à une taille d'arbre finale autorisée (2, 4, 8, 16).
  */
 export function isAllowedBracketSize(size: number): boolean {
-  return POWER_OF_TWO_ALLOWED.has(size);
+  return (POWER_OF_TWO_TARGETS as readonly number[]).includes(size);
 }
 
 /**
- * Schéma Zod de création d'un tournoi (section 3.1 de AGENTS.md).
+ * Calcule le plan de qualification vers la phase finale :
+ * - qualifiés directs : G × Q
+ * - si G × Q n'est pas une puissance de 2, complète jusqu'à la puissance de 2
+ *   suivante (2, 4, 8 ou 16) avec les meilleurs (Q+1)-ièmes (ex. meilleurs 3e
+ *   quand Q = 2), à condition qu'il y ait assez de poules et assez de joueurs
+ *   par poule.
+ */
+export function computeBracketPlan(
+  playerCount: number,
+  groupCount: number,
+  qualifiersPerGroup: number
+): BracketPlan {
+  const directQualifiers = groupCount * qualifiersPerGroup;
+
+  if (groupCount <= 0 || qualifiersPerGroup <= 0 || playerCount < groupCount) {
+    return {
+      directQualifiers,
+      bestExtraNeeded: 0,
+      targetBracketSize: 0,
+      valid: false,
+      reason: "Paramètres de poules invalides.",
+    };
+  }
+
+  const minGroupSize = Math.floor(playerCount / groupCount);
+  if (qualifiersPerGroup > minGroupSize) {
+    return {
+      directQualifiers,
+      bestExtraNeeded: 0,
+      targetBracketSize: 0,
+      valid: false,
+      reason: `Le nombre de qualifiés par poule (${qualifiersPerGroup}) ne peut pas dépasser la taille de la plus petite poule (${minGroupSize}).`,
+    };
+  }
+
+  const target = POWER_OF_TWO_TARGETS.find((size) => size >= directQualifiers);
+  if (!target) {
+    return {
+      directQualifiers,
+      bestExtraNeeded: 0,
+      targetBracketSize: 0,
+      valid: false,
+      reason: `Le nombre de qualifiés directs (G × Q = ${directQualifiers}) dépasse le maximum autorisé de 16.`,
+    };
+  }
+
+  const bestExtraNeeded = target - directQualifiers;
+  if (bestExtraNeeded === 0) {
+    return {
+      directQualifiers,
+      bestExtraNeeded: 0,
+      targetBracketSize: target,
+      valid: true,
+      reason: null,
+    };
+  }
+
+  const rankLabel =
+    qualifiersPerGroup === 2 ? "troisièmes" : `${qualifiersPerGroup + 1}e`;
+
+  if (minGroupSize < qualifiersPerGroup + 1) {
+    return {
+      directQualifiers,
+      bestExtraNeeded,
+      targetBracketSize: target,
+      valid: false,
+      reason: `Pour compléter jusqu'à ${target} qualifiés avec ${bestExtraNeeded} meilleurs ${rankLabel}, chaque poule doit compter au moins ${qualifiersPerGroup + 1} joueurs.`,
+    };
+  }
+
+  if (bestExtraNeeded > groupCount) {
+    return {
+      directQualifiers,
+      bestExtraNeeded,
+      targetBracketSize: target,
+      valid: false,
+      reason: `G × Q = ${directQualifiers} nécessite ${bestExtraNeeded} meilleurs ${rankLabel} pour atteindre ${target}, mais il n'y a que ${groupCount} poules.`,
+    };
+  }
+
+  return {
+    directQualifiers,
+    bestExtraNeeded,
+    targetBracketSize: target,
+    valid: true,
+    reason: null,
+  };
+}
+
+/**
+ * Schéma Zod de création d'un tournoi (section 3.1 de AGENTS.md + meilleurs 3e).
  */
 export const createTournamentSchema = z
   .object({
@@ -99,22 +197,19 @@ export const createTournamentSchema = z
         path: ["groupCount"],
         message: "Chaque poule doit contenir au moins 2 joueurs.",
       });
+      return;
     }
 
-    if (data.qualifiersPerGroup > minGroupSize) {
+    const plan = computeBracketPlan(
+      data.playerCount,
+      data.groupCount,
+      data.qualifiersPerGroup
+    );
+    if (!plan.valid && plan.reason) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["qualifiersPerGroup"],
-        message: `Le nombre de qualifiés par poule ne peut pas dépasser la taille de la plus petite poule (${minGroupSize}).`,
-      });
-    }
-
-    const totalQualifiers = data.groupCount * data.qualifiersPerGroup;
-    if (!isAllowedBracketSize(totalQualifiers)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["qualifiersPerGroup"],
-        message: `Le nombre total de qualifiés (G × Q = ${totalQualifiers}) doit être une puissance de 2 (2, 4, 8 ou 16).`,
+        message: plan.reason,
       });
     }
   });
@@ -132,6 +227,26 @@ export function getGroupBalanceWarning(
   if (playerCount % groupCount === 0) return null;
   const sizes = computeGroupSizes(playerCount, groupCount);
   return `Attention : ${playerCount} joueurs ne se divisent pas exactement en ${groupCount} poules. Répartition appliquée : ${sizes.join(", ")} joueurs par poule.`;
+}
+
+/**
+ * Formate une description courte du plan de phase finale.
+ */
+export function formatBracketSummary(
+  playerCount: number,
+  groupCount: number,
+  qualifiersPerGroup: number
+): string {
+  const plan = computeBracketPlan(playerCount, groupCount, qualifiersPerGroup);
+  if (!plan.valid) {
+    return plan.reason ?? "Configuration invalide.";
+  }
+  if (plan.bestExtraNeeded === 0) {
+    return `${plan.targetBracketSize} qualifiés directs (${groupCount} × ${qualifiersPerGroup}).`;
+  }
+  const rankLabel =
+    qualifiersPerGroup === 2 ? "meilleurs 3e" : `meilleurs ${qualifiersPerGroup + 1}e`;
+  return `${plan.targetBracketSize} qualifiés : ${plan.directQualifiers} directs (${groupCount} × ${qualifiersPerGroup}) + ${plan.bestExtraNeeded} ${rankLabel}.`;
 }
 
 /**

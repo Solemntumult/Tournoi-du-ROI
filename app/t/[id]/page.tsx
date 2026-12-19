@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { players, tournaments } from "@/db/schema";
+import { groups, players, tournaments } from "@/db/schema";
 import {
   TOURNAMENT_STATUS_LABELS,
+  formatBracketSummary,
   formatClock,
   getGroupBalanceWarning,
 } from "@/lib/tournament-rules";
@@ -39,24 +40,52 @@ export default async function TournamentPage({
     notFound();
   }
 
-  const registeredPlayers = await db
-    .select({
-      id: players.id,
-      displayName: players.displayName,
-      lichessUsername: players.lichessUsername,
-      lichessUsernameDisplay: players.lichessUsernameDisplay,
-      createdAt: players.createdAt,
-    })
-    .from(players)
-    .where(eq(players.tournamentId, id))
-    .orderBy(asc(players.createdAt));
+  const [registeredPlayers, tournamentGroups] = await Promise.all([
+    db
+      .select({
+        id: players.id,
+        displayName: players.displayName,
+        lichessUsername: players.lichessUsername,
+        lichessUsernameDisplay: players.lichessUsernameDisplay,
+        groupId: players.groupId,
+        createdAt: players.createdAt,
+      })
+      .from(players)
+      .where(eq(players.tournamentId, id))
+      .orderBy(asc(players.createdAt)),
+    db
+      .select({
+        id: groups.id,
+        name: groups.name,
+      })
+      .from(groups)
+      .where(eq(groups.tournamentId, id))
+      .orderBy(asc(groups.name)),
+  ]);
 
   const isOpen = tournament.status === "inscriptions";
   const isFull = registeredPlayers.length >= tournament.playerCount;
+  const effectivePlayerCount =
+    tournamentGroups.length > 0
+      ? registeredPlayers.length
+      : tournament.playerCount;
   const warning = getGroupBalanceWarning(
-    tournament.playerCount,
+    effectivePlayerCount,
     tournament.groupCount
   );
+  const bracketSummary = formatBracketSummary(
+    effectivePlayerCount,
+    tournament.groupCount,
+    tournament.qualifiersPerGroup
+  );
+
+  const playersByGroup = new Map<string, typeof registeredPlayers>();
+  for (const player of registeredPlayers) {
+    if (!player.groupId) continue;
+    const list = playersByGroup.get(player.groupId) ?? [];
+    list.push(player);
+    playersByGroup.set(player.groupId, list);
+  }
 
   return (
     <div className="space-y-8">
@@ -69,9 +98,8 @@ export default async function TournamentPage({
             {tournament.name}
           </h1>
           <p className="text-sm text-ink-secondary tabular-nums">
-            {registeredPlayers.length} / {tournament.playerCount} joueurs
-            inscrits · {tournament.groupCount} poules ·{" "}
-            {tournament.qualifiersPerGroup} qualifiés par poule
+            {registeredPlayers.length} / {tournament.playerCount} joueurs ·{" "}
+            {tournament.groupCount} poules · {bracketSummary}
           </p>
         </div>
 
@@ -105,9 +133,9 @@ export default async function TournamentPage({
           </p>
         </div>
         <div className="rounded-lg border border-line bg-surface px-4 py-3">
-          <p className="text-xs text-ink-muted">Type de parties</p>
-          <p className="mt-1 text-base font-semibold text-ink">
-            {tournament.rated ? "Classées" : "Amicales"}
+          <p className="text-xs text-ink-muted">Barème de poule</p>
+          <p className="mt-1 text-base font-semibold text-ink tabular-nums">
+            3 / 1 / 0
           </p>
         </div>
         <div className="rounded-lg border border-line bg-surface px-4 py-3">
@@ -124,56 +152,102 @@ export default async function TournamentPage({
         </p>
       ) : null}
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-ink">
-            Joueurs inscrits
-          </h2>
-          <span className="text-xs text-ink-muted tabular-nums">
-            {registeredPlayers.length} / {tournament.playerCount}
-          </span>
-        </div>
-
-        {registeredPlayers.length === 0 ? (
-          <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
-            Aucun joueur inscrit pour le moment.
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-line bg-page text-xs font-medium text-ink-secondary">
-                <tr>
-                  <th className="px-4 py-2.5 w-14">#</th>
-                  <th className="px-4 py-2.5">Joueur</th>
-                  <th className="px-4 py-2.5">Compte Lichess</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {registeredPlayers.map((player, index) => (
-                  <tr key={player.id}>
-                    <td className="px-4 py-2.5 text-ink-muted tabular-nums">
-                      {index + 1}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-ink">
-                      {player.displayName}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <a
-                        href={`https://lichess.org/@/${encodeURIComponent(player.lichessUsernameDisplay)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-accent hover:underline"
+      {tournamentGroups.length > 0 ? (
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold text-ink">Poules</h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {tournamentGroups.map((group) => {
+              const members = playersByGroup.get(group.id) ?? [];
+              return (
+                <div
+                  key={group.id}
+                  className="overflow-hidden rounded-lg border border-line bg-surface"
+                >
+                  <div className="flex items-center justify-between border-b border-line bg-page px-4 py-2.5">
+                    <h3 className="text-sm font-semibold text-ink">
+                      Poule {group.name}
+                    </h3>
+                    <span className="text-xs text-ink-muted tabular-nums">
+                      {members.length} joueurs
+                    </span>
+                  </div>
+                  <ul className="divide-y divide-line text-sm">
+                    {members.map((player) => (
+                      <li
+                        key={player.id}
+                        className="flex items-center justify-between px-4 py-2.5"
                       >
-                        {player.lichessUsernameDisplay}
-                      </a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        <span className="font-medium text-ink">
+                          {player.displayName}
+                        </span>
+                        <a
+                          href={`https://lichess.org/@/${encodeURIComponent(player.lichessUsernameDisplay)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-accent hover:underline"
+                        >
+                          {player.lichessUsernameDisplay}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
-        )}
-      </section>
+        </section>
+      ) : (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-ink">
+              Joueurs inscrits
+            </h2>
+            <span className="text-xs text-ink-muted tabular-nums">
+              {registeredPlayers.length} / {tournament.playerCount}
+            </span>
+          </div>
+
+          {registeredPlayers.length === 0 ? (
+            <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
+              Aucun joueur inscrit pour le moment.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-line bg-page text-xs font-medium text-ink-secondary">
+                  <tr>
+                    <th className="px-4 py-2.5 w-14">#</th>
+                    <th className="px-4 py-2.5">Joueur</th>
+                    <th className="px-4 py-2.5">Compte Lichess</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {registeredPlayers.map((player, index) => (
+                    <tr key={player.id}>
+                      <td className="px-4 py-2.5 text-ink-muted tabular-nums">
+                        {index + 1}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-ink">
+                        {player.displayName}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <a
+                          href={`https://lichess.org/@/${encodeURIComponent(player.lichessUsernameDisplay)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-accent hover:underline"
+                        >
+                          {player.lichessUsernameDisplay}
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -5,9 +5,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   TOURNAMENT_STATUS_LABELS,
+  computeBracketPlan,
+  formatBracketSummary,
   formatClock,
   getGroupBalanceWarning,
-  isAllowedBracketSize,
 } from "@/lib/tournament-rules";
 
 export interface AdminTournamentSummary {
@@ -41,15 +42,33 @@ export function AdminDashboard({
   const [rated, setRated] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [drawingId, setDrawingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<{
+    kind: "ok" | "error";
+    text: string;
+    id?: string;
+  } | null>(null);
   const [success, setSuccess] = useState<{
     message: string;
     warning: string | null;
     id: string;
   } | null>(null);
 
-  const totalQualifiers = groupCount * qualifiersPerGroup;
-  const bracketValid = isAllowedBracketSize(totalQualifiers);
+  const bracketPlan =
+    Number.isFinite(playerCount) &&
+    Number.isFinite(groupCount) &&
+    Number.isFinite(qualifiersPerGroup)
+      ? computeBracketPlan(playerCount, groupCount, qualifiersPerGroup)
+      : null;
+
+  const bracketSummary =
+    Number.isFinite(playerCount) &&
+    Number.isFinite(groupCount) &&
+    Number.isFinite(qualifiersPerGroup)
+      ? formatBracketSummary(playerCount, groupCount, qualifiersPerGroup)
+      : "";
+
   const balanceWarning =
     Number.isFinite(playerCount) && Number.isFinite(groupCount) && groupCount > 0
       ? getGroupBalanceWarning(playerCount, groupCount)
@@ -109,6 +128,56 @@ export function AdminDashboard({
     }
   }
 
+  async function handleDraw(tournament: AdminTournamentSummary) {
+    setActionMessage(null);
+    const incomplete = tournament.registeredCount < tournament.playerCount;
+    const confirmation = incomplete
+      ? `Lancer le tirage maintenant avec ${tournament.registeredCount} joueurs sur ${tournament.playerCount} prévus ? Les inscriptions seront fermées définitivement.`
+      : `Lancer le tirage aléatoire des ${tournament.groupCount} poules ? Les inscriptions seront fermées définitivement.`;
+
+    if (!window.confirm(confirmation)) {
+      return;
+    }
+
+    setDrawingId(tournament.id);
+    try {
+      const response = await fetch(
+        `/api/admin/tournaments/${tournament.id}/draw`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ allowIncomplete: incomplete }),
+        }
+      );
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setActionMessage({
+          kind: "error",
+          text: payload.error ?? "Impossible d'effectuer le tirage.",
+        });
+        return;
+      }
+
+      setActionMessage({
+        kind: "ok",
+        text: `Tirage des poules effectué pour « ${tournament.name} ».`,
+        id: tournament.id,
+      });
+      router.refresh();
+    } catch {
+      setActionMessage({
+        kind: "error",
+        text: "Erreur réseau lors du tirage.",
+      });
+    } finally {
+      setDrawingId(null);
+    }
+  }
+
   return (
     <div className="space-y-10">
       <section className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
@@ -135,8 +204,9 @@ export function AdminDashboard({
             Créer un nouveau tournoi
           </h2>
           <p className="text-xs text-ink-secondary">
-            Le nombre de joueurs doit être pair et le total de qualifiés (G × Q)
-            doit être égal à 2, 4, 8 ou 16.
+            N doit être pair. Si G × Q n&apos;est pas une puissance de 2 (2, 4,
+            8 ou 16), le système complète avec les meilleurs 3e lorsqu&apos;il y
+            a suffisamment de poules.
           </p>
         </div>
 
@@ -357,14 +427,8 @@ export function AdminDashboard({
           </label>
 
           <div className="rounded-md border border-line bg-page px-3.5 py-2.5 text-xs text-ink-secondary tabular-nums space-y-1">
-            <p>
-              Phase finale :{" "}
-              <strong className="text-ink">
-                {totalQualifiers} qualifiés
-              </strong>{" "}
-              {bracketValid
-                ? "(arbre valide)"
-                : "(doit être égal à 2, 4, 8 ou 16)"}
+            <p className={bracketPlan?.valid ? "text-ink" : "text-red-800"}>
+              Phase finale : {bracketSummary}
             </p>
             {balanceWarning ? (
               <p className="text-amber-800">{balanceWarning}</p>
@@ -406,48 +470,89 @@ export function AdminDashboard({
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-ink">Tournois existants</h2>
+
+        {actionMessage ? (
+          <p
+            className={
+              actionMessage.kind === "ok"
+                ? "rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+                : "rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+            }
+          >
+            {actionMessage.text}{" "}
+            {actionMessage.id ? (
+              <Link
+                href={`/t/${actionMessage.id}`}
+                className="font-medium underline underline-offset-4"
+              >
+                Voir les poules
+              </Link>
+            ) : null}
+          </p>
+        ) : null}
+
         {tournaments.length === 0 ? (
           <p className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
             Aucun tournoi créé pour le moment.
           </p>
         ) : (
           <div className="divide-y divide-line rounded-lg border border-line bg-surface">
-            {tournaments.map((tournament) => (
-              <div
-                key={tournament.id}
-                className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <Link
-                    href={`/t/${tournament.id}`}
-                    className="text-sm font-semibold text-ink hover:text-accent hover:underline"
-                  >
-                    {tournament.name}
-                  </Link>
-                  <p className="text-xs text-ink-secondary tabular-nums">
-                    {tournament.registeredCount} / {tournament.playerCount}{" "}
-                    inscrits · {tournament.groupCount} poules ·{" "}
-                    {tournament.qualifiersPerGroup} qualifiés / poule · Cadence{" "}
-                    {formatClock(
-                      tournament.clockLimitSeconds,
-                      tournament.clockIncrementSeconds
-                    )}
-                  </p>
+            {tournaments.map((tournament) => {
+              const canDraw =
+                tournament.status === "inscriptions" &&
+                tournament.registeredCount >= tournament.groupCount * 2;
+              return (
+                <div
+                  key={tournament.id}
+                  className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1">
+                    <Link
+                      href={`/t/${tournament.id}`}
+                      className="text-sm font-semibold text-ink hover:text-accent hover:underline"
+                    >
+                      {tournament.name}
+                    </Link>
+                    <p className="text-xs text-ink-secondary tabular-nums">
+                      {tournament.registeredCount} / {tournament.playerCount}{" "}
+                      inscrits · {tournament.groupCount} poules ·{" "}
+                      {tournament.qualifiersPerGroup} qualifiés / poule ·
+                      Cadence{" "}
+                      {formatClock(
+                        tournament.clockLimitSeconds,
+                        tournament.clockIncrementSeconds
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center rounded border border-line bg-page px-2.5 py-1 text-xs font-medium text-ink-secondary">
+                      {TOURNAMENT_STATUS_LABELS[tournament.status] ??
+                        tournament.status}
+                    </span>
+                    {tournament.status === "inscriptions" ? (
+                      <>
+                        <Link
+                          href={`/t/${tournament.id}/inscription`}
+                          className="text-xs font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+                        >
+                          Lien inscription
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={!canDraw || drawingId === tournament.id}
+                          onClick={() => handleDraw(tournament)}
+                          className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+                        >
+                          {drawingId === tournament.id
+                            ? "Tirage..."
+                            : "Lancer le tirage"}
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex items-center rounded border border-line bg-page px-2.5 py-1 text-xs font-medium text-ink-secondary">
-                    {TOURNAMENT_STATUS_LABELS[tournament.status] ??
-                      tournament.status}
-                  </span>
-                  <Link
-                    href={`/t/${tournament.id}/inscription`}
-                    className="text-xs font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
-                  >
-                    Lien inscription
-                  </Link>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

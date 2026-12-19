@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeBracketPlan,
   computeGroupSizes,
   createTournamentSchema,
+  formatBracketSummary,
   getGroupBalanceWarning,
   registerPlayerSchema,
 } from "@/lib/tournament-rules";
@@ -36,6 +38,51 @@ describe("validation de création de tournoi", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepte 12 joueurs en 3 poules de 4 avec 2 meilleurs troisièmes (total 8)", () => {
+    const result = createTournamentSchema.safeParse({
+      ...validBase,
+      playerCount: 12,
+      groupCount: 3,
+      qualifiersPerGroup: 2,
+    });
+    expect(result.success).toBe(true);
+
+    const plan = computeBracketPlan(12, 3, 2);
+    expect(plan).toEqual({
+      directQualifiers: 6,
+      bestExtraNeeded: 2,
+      targetBracketSize: 8,
+      valid: true,
+      reason: null,
+    });
+    expect(formatBracketSummary(12, 3, 2)).toContain("2 meilleurs 3e");
+  });
+
+  it("accepte 24 joueurs en 6 poules de 4 avec 4 meilleurs troisièmes (total 16)", () => {
+    expect(computeBracketPlan(24, 6, 2)).toEqual({
+      directQualifiers: 12,
+      bestExtraNeeded: 4,
+      targetBracketSize: 16,
+      valid: true,
+      reason: null,
+    });
+  });
+
+  it("refuse 20 joueurs en 5 poules de 4 (manque de 3e pour atteindre 16)", () => {
+    const result = createTournamentSchema.safeParse({
+      ...validBase,
+      playerCount: 20,
+      groupCount: 5,
+      qualifiersPerGroup: 2,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(
+        result.error.issues.some((i) => i.message.includes("troisièmes"))
+      ).toBe(true);
+    }
+  });
+
   it("refuse un nombre impair de joueurs", () => {
     const result = createTournamentSchema.safeParse({
       ...validBase,
@@ -49,21 +96,6 @@ describe("validation de création de tournoi", () => {
     }
   });
 
-  it("refuse un produit G x Q qui n'est pas une puissance de 2", () => {
-    const result = createTournamentSchema.safeParse({
-      ...validBase,
-      playerCount: 18,
-      groupCount: 3,
-      qualifiersPerGroup: 2, // 3 x 2 = 6
-    });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(
-        result.error.issues.some((i) => i.message.includes("puissance de 2"))
-      ).toBe(true);
-    }
-  });
-
   it("répartit équitablement quand N n'est pas divisible par G", () => {
     expect(computeGroupSizes(14, 4)).toEqual([4, 4, 3, 3]);
     expect(getGroupBalanceWarning(14, 4)).toContain("4, 4, 3, 3");
@@ -74,7 +106,7 @@ describe("validation de création de tournoi", () => {
       ...validBase,
       playerCount: 8,
       groupCount: 4,
-      qualifiersPerGroup: 4, // minGroupSize = 2
+      qualifiersPerGroup: 4,
     });
     expect(result.success).toBe(false);
   });
