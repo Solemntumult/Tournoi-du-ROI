@@ -1,0 +1,456 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  TOURNAMENT_STATUS_LABELS,
+  formatClock,
+  getGroupBalanceWarning,
+  isAllowedBracketSize,
+} from "@/lib/tournament-rules";
+
+export interface AdminTournamentSummary {
+  id: string;
+  name: string;
+  status: string;
+  playerCount: number;
+  registeredCount: number;
+  groupCount: number;
+  qualifiersPerGroup: number;
+  clockLimitSeconds: number;
+  clockIncrementSeconds: number;
+}
+
+export function AdminDashboard({
+  tournaments,
+}: {
+  tournaments: AdminTournamentSummary[];
+}) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [playerCount, setPlayerCount] = useState(8);
+  const [groupCount, setGroupCount] = useState(2);
+  const [qualifiersPerGroup, setQualifiersPerGroup] = useState(2);
+  const [clockMinutes, setClockMinutes] = useState(10);
+  const [clockIncrementSeconds, setClockIncrementSeconds] = useState(5);
+  const [armageddonMinutes, setArmageddonMinutes] = useState(3);
+  const [armageddonIncrementSeconds, setArmageddonIncrementSeconds] =
+    useState(2);
+  const [roundWindowHours, setRoundWindowHours] = useState(48);
+  const [rated, setRated] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<{
+    message: string;
+    warning: string | null;
+    id: string;
+  } | null>(null);
+
+  const totalQualifiers = groupCount * qualifiersPerGroup;
+  const bracketValid = isAllowedBracketSize(totalQualifiers);
+  const balanceWarning =
+    Number.isFinite(playerCount) && Number.isFinite(groupCount) && groupCount > 0
+      ? getGroupBalanceWarning(playerCount, groupCount)
+      : null;
+
+  async function handleLogout() {
+    await fetch("/api/admin/logout", { method: "POST" });
+    router.refresh();
+  }
+
+  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+
+    try {
+      const response = await fetch("/api/admin/tournaments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          playerCount,
+          groupCount,
+          qualifiersPerGroup,
+          clockMinutes,
+          clockIncrementSeconds,
+          armageddonMinutes,
+          armageddonIncrementSeconds,
+          roundWindowHours,
+          rated,
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        warning?: string | null;
+        tournament?: { id: string; name: string };
+      };
+
+      if (!response.ok || !payload.tournament) {
+        setError(payload.error ?? "Impossible de créer le tournoi.");
+        return;
+      }
+
+      setSuccess({
+        message: `Tournoi « ${payload.tournament.name} » créé.`,
+        warning: payload.warning ?? null,
+        id: payload.tournament.id,
+      });
+      setName("");
+      router.refresh();
+    } catch {
+      setError("Erreur réseau. Veuillez réessayer.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-10">
+      <section className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            Administration
+          </h1>
+          <p className="text-sm text-ink-secondary">
+            Création et pilotage des tournois Lichess.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-fit rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
+        >
+          Déconnexion
+        </button>
+      </section>
+
+      <section className="rounded-lg border border-line bg-surface p-6 space-y-5">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-ink">
+            Créer un nouveau tournoi
+          </h2>
+          <p className="text-xs text-ink-secondary">
+            Le nombre de joueurs doit être pair et le total de qualifiés (G × Q)
+            doit être égal à 2, 4, 8 ou 16.
+          </p>
+        </div>
+
+        <form onSubmit={handleCreate} className="space-y-5">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="tournament-name"
+              className="block text-sm font-medium text-ink"
+            >
+              Nom du tournoi
+            </label>
+            <input
+              id="tournament-name"
+              type="text"
+              required
+              minLength={3}
+              maxLength={80}
+              placeholder="Ex. Tournoi du Roi — Édition 1"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="player-count"
+                className="block text-sm font-medium text-ink"
+              >
+                Joueurs (N, pair)
+              </label>
+              <input
+                id="player-count"
+                type="number"
+                min={2}
+                max={128}
+                step={1}
+                required
+                value={playerCount}
+                onChange={(event) =>
+                  setPlayerCount(Number.parseInt(event.target.value, 10) || 0)
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="group-count"
+                className="block text-sm font-medium text-ink"
+              >
+                Poules (G)
+              </label>
+              <input
+                id="group-count"
+                type="number"
+                min={1}
+                max={16}
+                step={1}
+                required
+                value={groupCount}
+                onChange={(event) =>
+                  setGroupCount(Number.parseInt(event.target.value, 10) || 0)
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="qualifiers-per-group"
+                className="block text-sm font-medium text-ink"
+              >
+                Qualifiés / poule (Q)
+              </label>
+              <input
+                id="qualifiers-per-group"
+                type="number"
+                min={1}
+                max={8}
+                step={1}
+                required
+                value={qualifiersPerGroup}
+                onChange={(event) =>
+                  setQualifiersPerGroup(
+                    Number.parseInt(event.target.value, 10) || 0
+                  )
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="clock-minutes"
+                className="block text-xs font-medium text-ink-secondary"
+              >
+                Cadence (min)
+              </label>
+              <input
+                id="clock-minutes"
+                type="number"
+                min={1}
+                max={180}
+                required
+                value={clockMinutes}
+                onChange={(event) =>
+                  setClockMinutes(Number.parseInt(event.target.value, 10) || 0)
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="clock-inc"
+                className="block text-xs font-medium text-ink-secondary"
+              >
+                Incrément (s)
+              </label>
+              <input
+                id="clock-inc"
+                type="number"
+                min={0}
+                max={60}
+                required
+                value={clockIncrementSeconds}
+                onChange={(event) =>
+                  setClockIncrementSeconds(
+                    Number.parseInt(event.target.value, 10) || 0
+                  )
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="arma-minutes"
+                className="block text-xs font-medium text-ink-secondary"
+              >
+                Armageddon (min)
+              </label>
+              <input
+                id="arma-minutes"
+                type="number"
+                min={1}
+                max={30}
+                required
+                value={armageddonMinutes}
+                onChange={(event) =>
+                  setArmageddonMinutes(
+                    Number.parseInt(event.target.value, 10) || 0
+                  )
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="arma-inc"
+                className="block text-xs font-medium text-ink-secondary"
+              >
+                Armageddon inc. (s)
+              </label>
+              <input
+                id="arma-inc"
+                type="number"
+                min={0}
+                max={30}
+                required
+                value={armageddonIncrementSeconds}
+                onChange={(event) =>
+                  setArmageddonIncrementSeconds(
+                    Number.parseInt(event.target.value, 10) || 0
+                  )
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="round-window"
+                className="block text-xs font-medium text-ink-secondary"
+              >
+                Fenêtre journée (h)
+              </label>
+              <input
+                id="round-window"
+                type="number"
+                min={1}
+                max={168}
+                required
+                value={roundWindowHours}
+                onChange={(event) =>
+                  setRoundWindowHours(
+                    Number.parseInt(event.target.value, 10) || 0
+                  )
+                }
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-sm text-ink-secondary">
+            <input
+              type="checkbox"
+              checked={rated}
+              onChange={(event) => setRated(event.target.checked)}
+              className="h-4 w-4 rounded border-line-strong accent-accent"
+            />
+            Parties classées sur Lichess (décoché par défaut : amicales)
+          </label>
+
+          <div className="rounded-md border border-line bg-page px-3.5 py-2.5 text-xs text-ink-secondary tabular-nums space-y-1">
+            <p>
+              Phase finale :{" "}
+              <strong className="text-ink">
+                {totalQualifiers} qualifiés
+              </strong>{" "}
+              {bracketValid
+                ? "(arbre valide)"
+                : "(doit être égal à 2, 4, 8 ou 16)"}
+            </p>
+            {balanceWarning ? (
+              <p className="text-amber-800">{balanceWarning}</p>
+            ) : null}
+          </div>
+
+          {error ? (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {error}
+            </p>
+          ) : null}
+
+          {success ? (
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900 space-y-1">
+              <p className="font-medium">{success.message}</p>
+              {success.warning ? (
+                <p className="text-xs text-amber-800">{success.warning}</p>
+              ) : null}
+              <p className="text-xs">
+                <Link
+                  href={`/t/${success.id}`}
+                  className="font-medium underline underline-offset-4"
+                >
+                  Ouvrir la page du tournoi
+                </Link>
+              </p>
+            </div>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60 transition-colors"
+          >
+            {submitting ? "Création..." : "Créer le tournoi"}
+          </button>
+        </form>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-ink">Tournois existants</h2>
+        {tournaments.length === 0 ? (
+          <p className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
+            Aucun tournoi créé pour le moment.
+          </p>
+        ) : (
+          <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+            {tournaments.map((tournament) => (
+              <div
+                key={tournament.id}
+                className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="space-y-1">
+                  <Link
+                    href={`/t/${tournament.id}`}
+                    className="text-sm font-semibold text-ink hover:text-accent hover:underline"
+                  >
+                    {tournament.name}
+                  </Link>
+                  <p className="text-xs text-ink-secondary tabular-nums">
+                    {tournament.registeredCount} / {tournament.playerCount}{" "}
+                    inscrits · {tournament.groupCount} poules ·{" "}
+                    {tournament.qualifiersPerGroup} qualifiés / poule · Cadence{" "}
+                    {formatClock(
+                      tournament.clockLimitSeconds,
+                      tournament.clockIncrementSeconds
+                    )}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center rounded border border-line bg-page px-2.5 py-1 text-xs font-medium text-ink-secondary">
+                    {TOURNAMENT_STATUS_LABELS[tournament.status] ??
+                      tournament.status}
+                  </span>
+                  <Link
+                    href={`/t/${tournament.id}/inscription`}
+                    className="text-xs font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+                  >
+                    Lien inscription
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
