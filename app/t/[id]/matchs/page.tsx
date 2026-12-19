@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { isDatabaseConfigured } from "@/db";
-import { PHASE_LABELS } from "@/lib/bracket";
+import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
 import { AutoSync } from "@/components/AutoSync";
 import { CrownIcon, ExternalLinkIcon } from "@/components/ChessIcons";
@@ -257,7 +257,13 @@ export default async function TournamentMatchesPage({
                                   rel="noopener noreferrer"
                                   className="tdr-btn-primary px-3 py-1.5 text-xs"
                                 >
-                                  <span>Jouer sur Lichess</span>
+                                  <span>
+                                    {getGameActionLabel(
+                                      match.phase,
+                                      game.status,
+                                      game.isArmageddon
+                                    )}
+                                  </span>
                                   <ExternalLinkIcon className="h-3 w-3" />
                                 </a>
                               ) : null}
@@ -438,7 +444,9 @@ export default async function TournamentMatchesPage({
                               rel="noopener noreferrer"
                               className="tdr-btn-primary w-full px-3.5 py-2 text-xs sm:w-auto"
                             >
-                              <span>Jouer sur Lichess</span>
+                              <span>
+                                {getGameActionLabel(match.phase, game.status)}
+                              </span>
                               <ExternalLinkIcon className="h-3.5 w-3.5" />
                             </a>
                           ) : (

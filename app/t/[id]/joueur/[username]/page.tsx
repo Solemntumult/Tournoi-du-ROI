@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { isDatabaseConfigured } from "@/db";
-import { PHASE_LABELS } from "@/lib/bracket";
+import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
 import { AutoSync } from "@/components/AutoSync";
 import { ArrowLeftIcon, ExternalLinkIcon } from "@/components/ChessIcons";
@@ -185,7 +185,13 @@ export default async function PlayerPage({
               rel="noopener noreferrer"
               className="tdr-btn-primary w-fit px-5 py-2.5 text-sm"
             >
-              <span>Rejoindre sur Lichess</span>
+              <span>
+                {getGameActionLabel(
+                  nextGameEntry.match.phase,
+                  nextGameEntry.game.status,
+                  nextGameEntry.game.isArmageddon
+                )}
+              </span>
               <ExternalLinkIcon className="h-4 w-4" />
             </a>
           ) : null}
@@ -303,7 +309,13 @@ export default async function PlayerPage({
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 font-medium text-gold hover:underline"
                               >
-                                <span>Jouer sur Lichess</span>
+                                <span>
+                                  {getGameActionLabel(
+                                    match.phase,
+                                    g.status,
+                                    g.isArmageddon
+                                  )}
+                                </span>
                                 <ExternalLinkIcon className="h-3 w-3" />
                               </a>
                             ) : null}
@@ -403,7 +415,9 @@ export default async function PlayerPage({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 font-medium text-gold hover:underline"
                             >
-                              <span>Jouer</span>
+                              <span>
+                                {getGameActionLabel(match.phase, game.status)}
+                              </span>
                               <ExternalLinkIcon className="h-3 w-3" />
                             </a>
                           ) : (

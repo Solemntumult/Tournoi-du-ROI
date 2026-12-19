@@ -1,4 +1,4 @@
-import { PHASE_LABELS } from "@/lib/bracket";
+import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import type { LoadedMatch, LoadedPlayer } from "@/lib/tournament-data";
 import {
   ChevronDownIcon,
@@ -198,15 +198,31 @@ export function KnockoutBracket({
                           </div>
 
                           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/80 bg-surface/80 px-3.5 py-1.5 text-[11px]">
-                            <span className="text-ink-muted">
+                            <span
+                              className={
+                                activeGame?.status === "en_cours"
+                                  ? "inline-flex items-center gap-1.5 font-medium text-win"
+                                  : "text-ink-muted"
+                              }
+                            >
+                              {activeGame?.status === "en_cours" ? (
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full bg-win"
+                                  aria-hidden="true"
+                                />
+                              ) : null}
                               {match.status === "termine"
                                 ? armageddon?.status === "terminee"
                                   ? "Terminé · Armageddon"
                                   : "Terminé"
                                 : activeGame
-                                  ? activeGame.isArmageddon
-                                    ? "Armageddon ouvert"
-                                    : `Partie ${activeGame.gameNumber} ouverte`
+                                  ? activeGame.status === "en_cours"
+                                    ? activeGame.isArmageddon
+                                      ? "Armageddon en cours"
+                                      : `Partie ${activeGame.gameNumber} en cours`
+                                    : activeGame.isArmageddon
+                                      ? "Armageddon ouvert"
+                                      : `Partie ${activeGame.gameNumber} ouverte`
                                   : "En attente"}
                             </span>
                             {activeGame?.lichessUrl ? (
@@ -216,7 +232,13 @@ export function KnockoutBracket({
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 font-medium text-gold hover:text-gold-hover transition-colors"
                               >
-                                <span>Jouer</span>
+                                <span>
+                                  {getGameActionLabel(
+                                    match.phase,
+                                    activeGame.status,
+                                    activeGame.isArmageddon
+                                  )}
+                                </span>
                                 <ExternalLinkIcon className="h-3 w-3" />
                               </a>
                             ) : null}

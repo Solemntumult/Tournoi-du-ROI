@@ -42,6 +42,37 @@ export const PHASE_LABELS: Record<string, string> = {
 };
 
 /**
+ * Retourne un libellé de lien clair selon la phase et le statut de la partie :
+ * - en cours (les deux joueurs sont entrés dans la partie) : "Regarder ..."
+ * - en attente / créée : "Aller vers ..."
+ */
+export function getGameActionLabel(
+  phase: string,
+  status: string,
+  isArmageddon = false
+): string {
+  const isLive = status === "en_cours";
+  if (isArmageddon || phase === "armageddon") {
+    return isLive ? "Regarder l'Armageddon" : "Aller vers l'Armageddon";
+  }
+
+  switch (phase) {
+    case "finale":
+      return isLive ? "Regarder la finale" : "Aller vers la finale";
+    case "demi":
+      return isLive ? "Regarder la demi-finale" : "Aller vers la demi-finale";
+    case "quart":
+      return isLive ? "Regarder le quart" : "Aller vers le quart";
+    case "huitieme":
+      return isLive ? "Regarder le huitième" : "Aller vers le huitième";
+    case "seizieme":
+      return isLive ? "Regarder le seizième" : "Aller vers le seizième";
+    default:
+      return isLive ? "Regarder le match" : "Aller vers le match";
+  }
+}
+
+/**
  * Sélectionne les qualifiés (top Q de chaque poule + meilleurs 3e si nécessaire).
  */
 export function selectQualifiers(

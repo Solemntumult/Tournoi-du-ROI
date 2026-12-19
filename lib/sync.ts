@@ -16,7 +16,9 @@ import {
   LichessRateLimitError,
   cancelChallenge,
   createOpenChallenge,
+  exportGame,
   exportGamesByIds,
+  fetchChallengeStatus,
   isLichessGameFinished,
   normalizeLichessResult,
 } from "./lichess";
@@ -1006,52 +1008,122 @@ export async function syncTournament(
         if (!parentMatch) continue;
 
         if (!remote) {
-          // Si la date d'expiration est dépassée sans démarrage, marquer comme expirée.
-          if (
-            game.status === "creee" &&
-            game.expiresAt &&
-            game.expiresAt.getTime() < Date.now()
-          ) {
-            await db
-              .update(games)
-              .set({ status: "expiree", updatedAt: new Date() })
-              .where(eq(games.id, game.id));
-            updatedGames += 1;
+          // L'export groupé peut ne pas encore inclure une partie tout juste
+          // rejointe (délai anti-triche Lichess) : on vérifie le statut du défi.
+          if (game.status === "creee" && !rateLimited) {
+            let liveDetected = false;
+            let liveLichessStatus = "accepted";
+
+            try {
+              const challengeInfo = await fetchChallengeStatus(
+                game.lichessGameId
+              );
+              if (challengeInfo?.status === "accepted") {
+                liveDetected = true;
+                liveLichessStatus = "accepted";
+              } else if (challengeInfo === null) {
+                const single = await exportGame(game.lichessGameId);
+                if (single) {
+                  if (isLichessGameFinished(single.status)) {
+                    exported.set(game.lichessGameId, single);
+                    // Traité dans la suite immédiate ci-dessous via remoteFallback.
+                  } else {
+                    liveDetected = true;
+                    liveLichessStatus = single.status;
+                  }
+                }
+              }
+            } catch (err) {
+              if (err instanceof LichessRateLimitError) {
+                rateLimited = true;
+              }
+            }
+
+            if (liveDetected) {
+              await db
+                .update(games)
+                .set({
+                  status: "en_cours",
+                  lichessStatus: liveLichessStatus,
+                  updatedAt: new Date(),
+                })
+                .where(eq(games.id, game.id));
+              updatedGames += 1;
+
+              if (parentMatch.status === "a_jouer") {
+                await db
+                  .update(matches)
+                  .set({ status: "en_cours", updatedAt: new Date() })
+                  .where(eq(matches.id, parentMatch.id));
+                parentMatch.status = "en_cours";
+              }
+              continue;
+            }
           }
-          continue;
+
+          const fallbackRemote = exported.get(game.lichessGameId);
+          if (!fallbackRemote) {
+            // Si la date d'expiration est dépassée sans démarrage, marquer comme expirée.
+            if (
+              game.status === "creee" &&
+              game.expiresAt &&
+              game.expiresAt.getTime() < Date.now()
+            ) {
+              await db
+                .update(games)
+                .set({ status: "expiree", updatedAt: new Date() })
+                .where(eq(games.id, game.id));
+              updatedGames += 1;
+            }
+            continue;
+          }
         }
 
-        if (!isLichessGameFinished(remote.status)) {
-          const nextStatus = remote.status === "started" ? "en_cours" : "creee";
-          if (game.status !== nextStatus || game.lichessStatus !== remote.status) {
+        const effectiveRemote = remote ?? exported.get(game.lichessGameId);
+        if (!effectiveRemote) continue;
+
+        if (!isLichessGameFinished(effectiveRemote.status)) {
+          // Dès qu'une partie apparaît dans l'export Lichess (status "created"
+          // ou "started"), les deux joueurs ont rejoint la table : match en cours.
+          const nextStatus =
+            effectiveRemote.status === "started" ||
+            effectiveRemote.status === "created"
+              ? "en_cours"
+              : "creee";
+
+          if (
+            game.status !== nextStatus ||
+            game.lichessStatus !== effectiveRemote.status
+          ) {
             await db
               .update(games)
               .set({
                 status: nextStatus,
-                lichessStatus: remote.status,
+                lichessStatus: effectiveRemote.status,
                 updatedAt: new Date(),
               })
               .where(eq(games.id, game.id));
             updatedGames += 1;
+          }
 
-            if (nextStatus === "en_cours" && parentMatch.status === "a_jouer") {
-              await db
-                .update(matches)
-                .set({ status: "en_cours", updatedAt: new Date() })
-                .where(eq(matches.id, parentMatch.id));
-            }
+          if (nextStatus === "en_cours" && parentMatch.status === "a_jouer") {
+            await db
+              .update(matches)
+              .set({ status: "en_cours", updatedAt: new Date() })
+              .where(eq(matches.id, parentMatch.id));
+            parentMatch.status = "en_cours";
           }
           continue;
         }
 
-        const result = normalizeLichessResult(remote);
+        const result = normalizeLichessResult(effectiveRemote);
         if (!result) continue;
 
         await db
           .update(games)
           .set({
             status: "terminee",
-            lichessStatus: remote.status,
+            lichessStatus: effectiveRemote.status,
             result,
             updatedAt: new Date(),
           })

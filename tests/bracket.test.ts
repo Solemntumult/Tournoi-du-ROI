@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildBracketTree,
   buildCrossedFirstRoundPairs,
+  getGameActionLabel,
   selectQualifiers,
   type QualifiedSeed,
 } from "@/lib/bracket";
@@ -100,5 +101,23 @@ describe("arbre final et placement croisé", () => {
 
     const tree = buildBracketTree(selected.qualifiers);
     expect(tree.filter((m) => m.phase === "quart")).toHaveLength(4);
+  });
+});
+
+describe("libellés de lien des matchs", () => {
+  it("affiche Regarder quand le match est en cours et Aller vers sinon", () => {
+    expect(getGameActionLabel("poule", "en_cours")).toBe("Regarder le match");
+    expect(getGameActionLabel("poule", "creee")).toBe("Aller vers le match");
+    expect(getGameActionLabel("demi", "en_cours")).toBe(
+      "Regarder la demi-finale"
+    );
+    expect(getGameActionLabel("demi", "creee")).toBe(
+      "Aller vers la demi-finale"
+    );
+    expect(getGameActionLabel("finale", "en_cours")).toBe("Regarder la finale");
+    expect(getGameActionLabel("finale", "creee")).toBe("Aller vers la finale");
+    expect(getGameActionLabel("finale", "en_cours", true)).toBe(
+      "Regarder l'Armageddon"
+    );
   });
 });

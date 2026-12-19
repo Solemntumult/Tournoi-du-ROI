@@ -259,6 +259,42 @@ export async function cancelChallenge(challengeId: string): Promise<boolean> {
 }
 
 /**
+ * Lit le statut d'un défi ouvert via GET /api/challenge/{challengeId}/show.
+ * Retourne null si le défi n'est plus en attente (HTTP 404).
+ */
+export async function fetchChallengeStatus(
+  challengeId: string
+): Promise<{ status: string } | null> {
+  const token = process.env.LICHESS_API_TOKEN?.trim();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(
+    `${LICHESS_BASE_URL}/api/challenge/${encodeURIComponent(challengeId)}/show`,
+    {
+      method: "GET",
+      headers,
+      cache: "no-store",
+    }
+  );
+
+  handleRateLimit(response);
+
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    return null;
+  }
+
+  const data = (await response.json()) as { status?: string };
+  if (!data.status) return null;
+  return { status: data.status };
+}
+
+/**
  * Lit l'état d'une partie unique. Retourne null si la partie n'existe pas encore
  * ou a expiré sans avoir été jouée (HTTP 404).
  */
@@ -266,7 +302,7 @@ export async function exportGame(
   gameId: string
 ): Promise<LichessGameExport | null> {
   const response = await fetch(
-    `${LICHESS_BASE_URL}/game/export/${encodeURIComponent(gameId)}?moves=false&pgnInJson=false`,
+    `${LICHESS_BASE_URL}/game/export/${encodeURIComponent(gameId)}?moves=false&pgnInJson=false&ongoing=true`,
     {
       method: "GET",
       headers: { Accept: "application/json" },
@@ -303,7 +339,7 @@ export async function exportGamesByIds(
   for (let i = 0; i < uniqueIds.length; i += EXPORT_IDS_MAX_BATCH) {
     const batch = uniqueIds.slice(i, i + EXPORT_IDS_MAX_BATCH);
     const response = await fetch(
-      `${LICHESS_BASE_URL}/api/games/export/_ids?moves=false&pgnInJson=false`,
+      `${LICHESS_BASE_URL}/api/games/export/_ids?moves=false&pgnInJson=false&ongoing=true`,
       {
         method: "POST",
         headers: {
