@@ -310,7 +310,7 @@ export default async function TournamentPage({
               </div>
 
               {finalist ? (
-                <div className="rounded-xl border border-line bg-surface/80 px-5 py-3.5 text-sm space-y-1 sm:text-right">
+                <div className="rounded-xl border border-line bg-card/90 px-5 py-3.5 text-sm space-y-1 shadow-sm sm:text-right">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                     Finale
                   </p>
@@ -339,7 +339,7 @@ export default async function TournamentPage({
                   {championPath.map((step) => (
                     <div
                       key={step.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface/70 px-3.5 py-2.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-line bg-card/85 px-3.5 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-ink truncate">

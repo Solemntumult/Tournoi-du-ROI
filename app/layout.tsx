@@ -36,7 +36,7 @@ export default function RootLayout({
           {children}
         </main>
 
-        <footer className="border-t border-line bg-surface/60">
+        <footer className="border-t border-line bg-card/80">
           <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
             <span className="font-medium text-ink-secondary">
               Club d&apos;échecs d&apos;Epac

@@ -269,7 +269,7 @@ export default async function RoiDuMoisPage() {
               </div>
 
               {current.finalistName || current.finalScoreLabel ? (
-                <div className="rounded-xl border border-line bg-surface/85 p-6 space-y-3 min-w-[240px]">
+                <div className="rounded-xl border border-line bg-card/90 p-6 space-y-3 min-w-[240px] shadow-sm">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-muted">
                     Résultat de la finale
                   </p>

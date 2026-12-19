@@ -31,7 +31,7 @@ export function SiteHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/80 bg-page/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-line bg-card/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
@@ -80,7 +80,7 @@ export function SiteHeader() {
           aria-expanded={menuOpen}
           aria-controls="mobile-nav"
           aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:border-line-strong hover:text-ink sm:hidden transition-colors"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-line bg-card text-ink-secondary hover:border-line-strong hover:text-ink sm:hidden transition-colors"
         >
           {menuOpen ? (
             <CloseIcon className="h-5 w-5" />

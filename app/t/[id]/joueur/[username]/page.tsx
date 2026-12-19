@@ -382,8 +382,8 @@ export default async function PlayerPage({
                               aria-hidden="true"
                               className={`h-2.5 w-2.5 rounded-[2px] border ${
                                 isWhite
-                                  ? "border-line-strong bg-[#f4f1e9]"
-                                  : "border-ink-muted bg-[#101318]"
+                                  ? "border-line-strong bg-white"
+                                  : "border-ink bg-[#1c2432]"
                               }`}
                             />
                             {isWhite ? "Blancs" : "Noirs"}

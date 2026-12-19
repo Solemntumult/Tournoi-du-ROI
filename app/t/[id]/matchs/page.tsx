@@ -217,7 +217,7 @@ export default async function TournamentMatchesPage({
                         Aucune partie créée pour le moment.
                       </p>
                     ) : (
-                      <ul className="divide-y divide-line/80 rounded-lg border border-line bg-surface/60 text-xs">
+                      <ul className="divide-y divide-line/80 rounded-lg border border-line bg-page/70 text-xs">
                         {match.games.map((game) => {
                           const w = playerMap.get(game.whitePlayerId);
                           const b = playerMap.get(game.blackPlayerId);
@@ -342,7 +342,7 @@ export default async function TournamentMatchesPage({
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span
                                 aria-hidden="true"
-                                className="h-3 w-3 shrink-0 rounded-[2px] border border-line-strong bg-[#f4f1e9]"
+                                className="h-3 w-3 shrink-0 rounded-[2px] border border-line-strong bg-white"
                                 title="Pièces blanches"
                               />
                               <div className="min-w-0">
@@ -385,7 +385,7 @@ export default async function TournamentMatchesPage({
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span
                                 aria-hidden="true"
-                                className="h-3 w-3 shrink-0 rounded-[2px] border border-ink-muted bg-[#101318]"
+                                className="h-3 w-3 shrink-0 rounded-[2px] border border-ink bg-[#1c2432]"
                                 title="Pièces noires"
                               />
                               <div className="min-w-0">

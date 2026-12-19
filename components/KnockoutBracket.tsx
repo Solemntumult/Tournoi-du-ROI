@@ -45,7 +45,7 @@ export function KnockoutBracket({
         </p>
       </div>
 
-      <div className="rounded-2xl border border-line bg-surface/60 p-4 sm:p-6 overflow-x-auto tdr-scroll">
+      <div className="rounded-2xl border border-line bg-surface/70 p-4 sm:p-6 overflow-x-auto tdr-scroll">
         <div
           className="grid min-w-max"
           style={{
@@ -115,7 +115,7 @@ export function KnockoutBracket({
                         <article
                           className={`w-full overflow-hidden rounded-lg border transition-colors ${
                             isFinalColumn
-                              ? "border-gold-border bg-gradient-to-br from-card to-gold-soft/25 shadow-md"
+                              ? "border-gold-border bg-gradient-to-br from-card to-gold-soft/35 shadow-sm"
                               : activeGame
                                 ? "border-gold-border/60 bg-card"
                                 : "border-line bg-card"

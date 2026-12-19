@@ -1,33 +1,37 @@
 @import "tailwindcss";
 
 :root {
-  /* Palette officielle Tournoi du Roi */
-  --bg-page: #101318;
-  --bg-surface: #171c24;
-  --bg-card: #1c222c;
-  --bg-card-hover: #232a36;
-  --bg-muted: #141920;
+  /* Palette claire élégante — Tournoi du Roi (ivoire, encre & or antique) */
+  --bg-page: #faf9f6;
+  --bg-surface: #f2f0ea;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f8f6f2;
+  --bg-muted: #ece9e1;
 
-  --border-subtle: #303744;
-  --border-strong: #434c5e;
+  --border-subtle: #e2ddd3;
+  --border-strong: #cbc4b6;
 
-  --text-primary: #f4f1e9;
-  --text-secondary: #a0a7b4;
-  --text-muted: #788292;
+  --text-primary: #1a1e26;
+  --text-secondary: #4a5260;
+  --text-muted: #68707e;
 
-  --accent-gold: #d6ad62;
-  --accent-gold-hover: #e3bf7c;
-  --accent-gold-muted: #9e7f45;
-  --accent-gold-soft: rgba(214, 173, 98, 0.12);
-  --accent-gold-border: rgba(214, 173, 98, 0.35);
+  --accent-gold: #9a6f1d;
+  --accent-gold-hover: #7d5914;
+  --accent-gold-muted: #b88b32;
+  --accent-gold-soft: rgba(184, 139, 50, 0.11);
+  --accent-gold-border: rgba(154, 111, 29, 0.34);
 
-  --status-win: #43b581;
-  --status-win-soft: rgba(67, 181, 129, 0.12);
-  --status-win-border: rgba(67, 181, 129, 0.32);
+  --btn-primary-bg: #1c2432;
+  --btn-primary-bg-hover: #131924;
+  --btn-primary-text: #ffffff;
 
-  --status-loss: #e16b70;
-  --status-loss-soft: rgba(225, 107, 112, 0.12);
-  --status-loss-border: rgba(225, 107, 112, 0.32);
+  --status-win: #1e7a52;
+  --status-win-soft: rgba(30, 122, 82, 0.085);
+  --status-win-border: rgba(30, 122, 82, 0.28);
+
+  --status-loss: #b33940;
+  --status-loss-soft: rgba(179, 57, 64, 0.075);
+  --status-loss-border: rgba(179, 57, 64, 0.25);
 
   /* Rayons & ombres */
   --radius-sm: 0.375rem;
@@ -35,8 +39,8 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --shadow-card: 0 1px 3px rgba(26, 30, 38, 0.05), 0 1px 2px rgba(26, 30, 38, 0.03);
+  --shadow-elevated: 0 14px 36px rgba(26, 30, 38, 0.09);
 }
 
 @theme inline {
@@ -78,7 +82,7 @@
 html {
   background-color: var(--bg-page);
   color: var(--text-primary);
-  color-scheme: dark;
+  color-scheme: light;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -87,8 +91,8 @@ body {
   background-color: var(--bg-page);
   color: var(--text-primary);
   background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(214, 173, 98, 0.055),
+    ellipse 80% 42% at 50% -10%,
+    rgba(184, 139, 50, 0.08),
     transparent 65%
   );
   background-repeat: no-repeat;
@@ -134,14 +138,14 @@ body {
     justify-content: center;
     gap: 0.5rem;
     border-radius: var(--radius-md);
-    background-color: var(--accent-gold);
-    color: #101318;
-    font-weight: 600;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    font-weight: 500;
     transition: background-color 150ms ease, transform 150ms ease;
   }
 
   .tdr-btn-primary:hover:not(:disabled) {
-    background-color: var(--accent-gold-hover);
+    background-color: var(--btn-primary-bg-hover);
   }
 
   .tdr-btn-primary:active:not(:disabled) {
@@ -159,7 +163,7 @@ body {
     justify-content: center;
     gap: 0.5rem;
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface);
+    background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
     font-weight: 500;
@@ -180,8 +184,8 @@ body {
   .tdr-input {
     width: 100%;
     border-radius: var(--radius-md);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-strong);
     color: var(--text-primary);
     padding: 0.625rem 0.875rem;
     font-size: 0.875rem;
@@ -195,17 +199,17 @@ body {
   .tdr-input:focus {
     outline: none;
     border-color: var(--accent-gold);
-    background-color: #151a22;
+    background-color: #ffffff;
   }
 }
 
 /* Motif discret d'échiquier utilisé en filigrane dans les bandeaux clés */
 .chess-grid-subtle {
   background-image:
-    linear-gradient(45deg, rgba(244, 241, 233, 0.025) 25%, transparent 25%),
-    linear-gradient(-45deg, rgba(244, 241, 233, 0.025) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, rgba(244, 241, 233, 0.025) 75%),
-    linear-gradient(-45deg, transparent 75%, rgba(244, 241, 233, 0.025) 75%);
+    linear-gradient(45deg, rgba(26, 30, 38, 0.03) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(26, 30, 38, 0.03) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(26, 30, 38, 0.03) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(26, 30, 38, 0.03) 75%);
   background-size: 48px 48px;
   background-position: 0 0, 0 24px, 24px -24px, -24px 0;
 }
@@ -237,7 +241,7 @@ body {
 /* Barre de défilement sobre pour tableaux et arbre */
 .tdr-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #3a4252 transparent;
+  scrollbar-color: #cbc4b6 transparent;
 }
 
 .tdr-scroll::-webkit-scrollbar {
@@ -250,12 +254,12 @@ body {
 }
 
 .tdr-scroll::-webkit-scrollbar-thumb {
-  background-color: #3a4252;
+  background-color: #cbc4b6;
   border-radius: 999px;
 }
 
 .tdr-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #4f596d;
+  background-color: #b1a897;
 }
 
 @media (prefers-reduced-motion: reduce) {

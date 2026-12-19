@@ -18,11 +18,11 @@ interface ConfettiPiece {
 }
 
 const CONFETTI_COLORS = [
-  "#d6ad62", // accent doré
-  "#e3bf7c", // or clair
-  "#f4f1e9", // ivoire
-  "#43b581", // vert sobre
-  "#788292", // ardoise
+  "#b88b32", // or antique
+  "#d6ad62", // or doux
+  "#1c2432", // encre marine
+  "#1e7a52", // émeraude sobre
+  "#8c95a6", // ardoise claire
 ];
 
 export function ChampionCelebration({
@@ -124,7 +124,7 @@ export function ChampionCelebration({
         className="pointer-events-none fixed inset-0 h-full w-full z-0"
       />
 
-      <section className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-gold-border bg-card/95 backdrop-blur-md chess-grid-subtle px-6 py-12 text-center shadow-2xl sm:px-14 sm:py-16 space-y-7 animate-reveal">
+      <section className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-gold-border bg-card/95 backdrop-blur-md chess-grid-subtle px-6 py-12 text-center shadow-lg sm:px-14 sm:py-16 space-y-7 animate-reveal">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold-border bg-gold-soft text-gold">
           <CrownIcon className="h-8 w-8" />
         </div>

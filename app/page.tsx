@@ -141,10 +141,10 @@ export default async function HomePage() {
   return (
     <div className="space-y-12">
       {/* Bandeau d'introduction */}
-      <section className="relative overflow-hidden rounded-2xl border border-line bg-surface chess-grid-subtle px-6 py-10 sm:px-10 sm:py-14 lg:px-12 animate-reveal">
+      <section className="relative overflow-hidden rounded-2xl border border-line bg-card chess-grid-subtle px-6 py-10 sm:px-10 sm:py-14 lg:px-12 shadow-sm animate-reveal">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-gold/8 blur-3xl"
+          className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-gold/10 blur-3xl"
         />
 
         <div className="relative grid gap-8 lg:grid-cols-[1.35fr_0.9fr] lg:items-center">
@@ -193,7 +193,7 @@ export default async function HomePage() {
 
           {/* Encart synthétique : tournoi actuel ou champion */}
           {featured ? (
-            <div className="rounded-xl border border-line bg-card/90 p-6 space-y-4">
+            <div className="rounded-xl border border-line bg-page/95 p-6 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
                   Édition à la une
