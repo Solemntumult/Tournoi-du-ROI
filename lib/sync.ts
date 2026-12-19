@@ -1,0 +1,927 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { requireDb } from "@/db";
+import {
+  auditLogs,
+  games,
+  groups,
+  matches,
+  players,
+  syncStates,
+  tournaments,
+} from "@/db/schema";
+import { buildBracketTree, PHASE_LABELS, selectQualifiers } from "./bracket";
+import {
+  LichessApiError,
+  LichessRateLimitError,
+  cancelChallenge,
+  createOpenChallenge,
+  exportGamesByIds,
+  isLichessGameFinished,
+  normalizeLichessResult,
+} from "./lichess";
+import { generateRoundRobinSchedule } from "./round-robin";
+import {
+  drawArmageddonColors,
+  evaluateSeries,
+  getSeriesGameColors,
+} from "./series";
+import { loadTournamentOverview } from "./tournament-data";
+
+const MIN_SYNC_INTERVAL_MS = 15 * 1000;
+const LOCK_DURATION_MS = 25 * 1000;
+const RATE_LIMIT_WAIT_MS = 60 * 1000;
+
+export interface SyncResult {
+  synced: boolean;
+  reason?: string;
+  checkedGames: number;
+  updatedGames: number;
+  createdChallenges: number;
+  completedMatches: number;
+  rateLimited: boolean;
+}
+
+/**
+ * Acquiert un verrou en base de données (sync_state) pour respecter
+ * le délai minimal de 15 s et la limite HTTP 429 de Lichess.
+ */
+async function acquireSyncLock(
+  key: string,
+  force: boolean
+): Promise<{ acquired: boolean; reason?: string }> {
+  const db = requireDb();
+  const now = new Date();
+
+  const [existing] = await db
+    .select()
+    .from(syncStates)
+    .where(eq(syncStates.key, key))
+    .limit(1);
+
+  if (existing) {
+    if (existing.rateLimitedUntil && existing.rateLimitedUntil > now) {
+      return {
+        acquired: false,
+        reason: "Limite de débit Lichess active (attente d'une minute).",
+      };
+    }
+    if (existing.lockedUntil && existing.lockedUntil > now) {
+      return {
+        acquired: false,
+        reason: "Synchronisation déjà en cours.",
+      };
+    }
+    if (
+      !force &&
+      existing.lastSyncedAt &&
+      now.getTime() - existing.lastSyncedAt.getTime() < MIN_SYNC_INTERVAL_MS
+    ) {
+      return {
+        acquired: false,
+        reason: "Synchronisation récente (délai minimal de 15 s).",
+      };
+    }
+  }
+
+  const lockedUntil = new Date(now.getTime() + LOCK_DURATION_MS);
+  if (existing) {
+    await db
+      .update(syncStates)
+      .set({ lockedUntil, updatedAt: now })
+      .where(eq(syncStates.key, key));
+  } else {
+    await db.insert(syncStates).values({
+      key,
+      lockedUntil,
+      updatedAt: now,
+    });
+  }
+
+  return { acquired: true };
+}
+
+async function releaseSyncLock(
+  key: string,
+  options?: { rateLimitedSeconds?: number }
+): Promise<void> {
+  const db = requireDb();
+  const now = new Date();
+  const rateLimitedUntil = options?.rateLimitedSeconds
+    ? new Date(
+        now.getTime() +
+          Math.max(RATE_LIMIT_WAIT_MS, options.rateLimitedSeconds * 1000)
+      )
+    : null;
+
+  await db
+    .update(syncStates)
+    .set({
+      lastSyncedAt: now,
+      lockedUntil: null,
+      ...(rateLimitedUntil ? { rateLimitedUntil } : {}),
+      updatedAt: now,
+    })
+    .where(eq(syncStates.key, key));
+}
+
+/**
+ * Génère les matchs round-robin de toutes les poules si aucun match de poule
+ * n'existe encore pour ce tournoi.
+ */
+export async function ensureGroupMatchesGenerated(
+  tournamentId: string
+): Promise<{ createdMatches: number; maxRound: number }> {
+  const db = requireDb();
+
+  const existing = await db
+    .select({ round: matches.round })
+    .from(matches)
+    .where(and(eq(matches.tournamentId, tournamentId), eq(matches.phase, "poule")));
+
+  if (existing.length > 0) {
+    const maxRound = existing.reduce((m, row) => Math.max(m, row.round), 0);
+    return { createdMatches: 0, maxRound };
+  }
+
+  const [groupRows, playerRows] = await Promise.all([
+    db
+      .select()
+      .from(groups)
+      .where(eq(groups.tournamentId, tournamentId))
+      .orderBy(asc(groups.name)),
+    db
+      .select()
+      .from(players)
+      .where(eq(players.tournamentId, tournamentId))
+      .orderBy(asc(players.createdAt)),
+  ]);
+
+  let maxRound = 0;
+  let totalCreated = 0;
+
+  for (const group of groupRows) {
+    const members = playerRows.filter((p) => p.groupId === group.id);
+    const schedule = generateRoundRobinSchedule(members);
+    maxRound = Math.max(maxRound, schedule.totalRounds);
+
+    for (const round of schedule.rounds) {
+      if (round.pairings.length === 0) continue;
+
+      const insertedMatches = await db
+        .insert(matches)
+        .values(
+          round.pairings.map((_, idx) => ({
+            tournamentId,
+            phase: "poule" as const,
+            groupId: group.id,
+            round: round.round,
+            bracketSlot: idx + 1,
+            playerAId: round.pairings[idx]!.white.id,
+            playerBId: round.pairings[idx]!.black.id,
+            status: "a_jouer" as const,
+          }))
+        )
+        .returning();
+
+      await db.insert(games).values(
+        insertedMatches.map((matchRow, idx) => ({
+          matchId: matchRow.id,
+          gameNumber: 1,
+          isArmageddon: false,
+          whitePlayerId: round.pairings[idx]!.white.id,
+          blackPlayerId: round.pairings[idx]!.black.id,
+          status: "a_creer" as const,
+        }))
+      );
+
+      totalCreated += insertedMatches.length;
+    }
+  }
+
+  return { createdMatches: totalCreated, maxRound };
+}
+
+/**
+ * Ouvre une journée de la phase de poules et crée séquentiellement
+ * les défis Lichess correspondants.
+ */
+export async function openGroupRound(
+  tournamentId: string,
+  requestedRound?: number
+): Promise<{
+  round: number;
+  createdChallenges: number;
+  skippedAlreadyCreated: number;
+  rateLimited: boolean;
+}> {
+  const db = requireDb();
+
+  const [tournament] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament) {
+    throw new Error("Tournoi introuvable.");
+  }
+  if (tournament.status !== "poules") {
+    throw new Error("Le tournoi n'est pas en phase de poules.");
+  }
+
+  const { maxRound } = await ensureGroupMatchesGenerated(tournamentId);
+  const targetRound = requestedRound ?? tournament.currentGroupRound + 1;
+
+  if (targetRound < 1 || targetRound > maxRound) {
+    throw new Error(
+      `Numéro de journée invalide (${targetRound}). Journées disponibles : 1 à ${maxRound}.`
+    );
+  }
+
+  const roundMatches = await db
+    .select()
+    .from(matches)
+    .where(
+      and(
+        eq(matches.tournamentId, tournamentId),
+        eq(matches.phase, "poule"),
+        eq(matches.round, targetRound)
+      )
+    );
+
+  if (roundMatches.length === 0) {
+    return {
+      round: targetRound,
+      createdChallenges: 0,
+      skippedAlreadyCreated: 0,
+      rateLimited: false,
+    };
+  }
+
+  const matchIds = roundMatches.map((m) => m.id);
+  const roundGames = await db
+    .select()
+    .from(games)
+    .where(inArray(games.matchId, matchIds));
+
+  const playerRows = await db
+    .select()
+    .from(players)
+    .where(eq(players.tournamentId, tournamentId));
+  const playerMap = new Map(playerRows.map((p) => [p.id, p]));
+
+  const expiresAtMs =
+    Date.now() + tournament.roundWindowHours * 60 * 60 * 1000;
+  let createdChallenges = 0;
+  let skippedAlreadyCreated = 0;
+  let rateLimited = false;
+
+  for (const game of roundGames) {
+    if (game.lichessGameId && game.status !== "a_creer") {
+      skippedAlreadyCreated += 1;
+      continue;
+    }
+
+    const white = playerMap.get(game.whitePlayerId);
+    const black = playerMap.get(game.blackPlayerId);
+    if (!white || !black) continue;
+
+    try {
+      const challenge = await createOpenChallenge({
+        whiteUsername: white.lichessUsernameDisplay,
+        blackUsername: black.lichessUsernameDisplay,
+        clockLimitSeconds: tournament.clockLimitSeconds,
+        clockIncrementSeconds: tournament.clockIncrementSeconds,
+        rated: tournament.rated,
+        expiresAtMs,
+        name: `Phase des poules - Match n°${targetRound}`,
+      });
+
+      await db
+        .update(games)
+        .set({
+          lichessGameId: challenge.id,
+          lichessUrl: challenge.url,
+          lichessStatus: "created",
+          status: "creee",
+          expiresAt: new Date(expiresAtMs),
+          updatedAt: new Date(),
+        })
+        .where(eq(games.id, game.id));
+
+      createdChallenges += 1;
+    } catch (err) {
+      if (err instanceof LichessRateLimitError) {
+        rateLimited = true;
+        break;
+      }
+      throw err;
+    }
+  }
+
+  if (targetRound > tournament.currentGroupRound) {
+    await db
+      .update(tournaments)
+      .set({ currentGroupRound: targetRound, updatedAt: new Date() })
+      .where(eq(tournaments.id, tournamentId));
+  }
+
+  return { round: targetRound, createdChallenges, skippedAlreadyCreated, rateLimited };
+}
+
+/**
+ * Crée la partie Lichess suivante d'un match de phase finale.
+ */
+async function createKnockoutGameChallenge(params: {
+  tournament: typeof tournaments.$inferSelect;
+  match: typeof matches.$inferSelect;
+  gameNumber: number;
+  isArmageddon: boolean;
+  playerMap: Map<string, { id: string; lichessUsernameDisplay: string }>;
+}): Promise<boolean> {
+  const { tournament, match, gameNumber, isArmageddon, playerMap } = params;
+  if (!match.playerAId || !match.playerBId) return false;
+
+  const db = requireDb();
+
+  const colors = isArmageddon
+    ? drawArmageddonColors(match.playerAId, match.playerBId)
+    : getSeriesGameColors(match.playerAId, match.playerBId, gameNumber);
+
+  const white = playerMap.get(colors.whitePlayerId);
+  const black = playerMap.get(colors.blackPlayerId);
+  if (!white || !black) return false;
+
+  const clockLimitSeconds = isArmageddon
+    ? tournament.armageddonLimitSeconds
+    : tournament.clockLimitSeconds;
+  const clockIncrementSeconds = isArmageddon
+    ? tournament.armageddonIncrementSeconds
+    : tournament.clockIncrementSeconds;
+
+  const expiresAtMs =
+    Date.now() + tournament.roundWindowHours * 60 * 60 * 1000;
+  const phaseLabel = PHASE_LABELS[match.phase] ?? match.phase;
+  const gameLabel = isArmageddon ? "Armageddon" : `Partie ${gameNumber}`;
+
+  const challenge = await createOpenChallenge({
+    whiteUsername: white.lichessUsernameDisplay,
+    blackUsername: black.lichessUsernameDisplay,
+    clockLimitSeconds,
+    clockIncrementSeconds,
+    rated: tournament.rated,
+    expiresAtMs,
+    name: `${phaseLabel} - ${gameLabel}`,
+  });
+
+  await db.insert(games).values({
+    matchId: match.id,
+    gameNumber,
+    isArmageddon,
+    whitePlayerId: colors.whitePlayerId,
+    blackPlayerId: colors.blackPlayerId,
+    lichessGameId: challenge.id,
+    lichessUrl: challenge.url,
+    lichessStatus: "created",
+    status: "creee",
+    expiresAt: new Date(expiresAtMs),
+  });
+
+  return true;
+}
+
+/**
+ * Génère l'arbre de phase finale à partir des classements de poules
+ * (incluant les meilleurs 3e si nécessaire) et crée la 1re partie de
+ * chaque confrontation du premier tour.
+ */
+export async function startKnockoutPhase(tournamentId: string): Promise<{
+  bracketSize: number;
+  bestThirdsCount: number;
+  createdMatches: number;
+  createdChallenges: number;
+  rateLimited: boolean;
+}> {
+  const db = requireDb();
+  const overview = await loadTournamentOverview(tournamentId);
+  if (!overview) {
+    throw new Error("Tournoi introuvable.");
+  }
+  if (overview.tournament.status !== "poules") {
+    throw new Error(
+      "La phase finale ne peut être lancée qu'à l'issue de la phase de poules."
+    );
+  }
+  if (overview.knockoutMatches.length > 0) {
+    throw new Error("L'arbre final a déjà été généré pour ce tournoi.");
+  }
+  if (!overview.allGroupMatchesFinished) {
+    throw new Error(
+      "Tous les matchs de la phase de poules doivent être terminés avant de lancer la phase finale."
+    );
+  }
+
+  const { qualifiers, targetBracketSize, bestThirdsCount } = selectQualifiers(
+    overview.groups,
+    overview.tournament.qualifiersPerGroup
+  );
+
+  const tree = buildBracketTree(qualifiers);
+  const tempToDbId = new Map<string, string>();
+  const insertedByPhase: Array<typeof matches.$inferSelect> = [];
+
+  // Insertion en ordre inverse (finale -> premier tour) pour disposer des nextMatchId.
+  const orderedForInsert = [...tree].reverse();
+  for (const node of orderedForInsert) {
+    const nextMatchId = node.nextTempId
+      ? tempToDbId.get(node.nextTempId) ?? null
+      : null;
+
+    const [created] = await db
+      .insert(matches)
+      .values({
+        tournamentId,
+        phase: node.phase,
+        groupId: null,
+        round: node.round,
+        bracketSlot: node.bracketSlot,
+        playerAId: node.playerA?.playerId ?? null,
+        playerBId: node.playerB?.playerId ?? null,
+        status: "a_jouer",
+        nextMatchId,
+        nextMatchSlot: node.nextMatchSlot,
+      })
+      .returning();
+
+    tempToDbId.set(node.tempId, created!.id);
+    insertedByPhase.push(created!);
+  }
+
+  await db
+    .update(tournaments)
+    .set({ status: "phase_finale", updatedAt: new Date() })
+    .where(eq(tournaments.id, tournamentId));
+
+  let createdChallenges = 0;
+  let rateLimited = false;
+
+  const firstRoundMatches = insertedByPhase.filter(
+    (m) => m.playerAId && m.playerBId
+  );
+
+  for (const match of firstRoundMatches) {
+    try {
+      const ok = await createKnockoutGameChallenge({
+        tournament: overview.tournament,
+        match,
+        gameNumber: 1,
+        isArmageddon: false,
+        playerMap: overview.playerMap,
+      });
+      if (ok) createdChallenges += 1;
+    } catch (err) {
+      if (err instanceof LichessRateLimitError) {
+        rateLimited = true;
+        break;
+      }
+      throw err;
+    }
+  }
+
+  await db.insert(auditLogs).values({
+    tournamentId,
+    action: "start_knockout",
+    entityType: "tournament",
+    entityId: tournamentId,
+    reason: null,
+    details: {
+      bracketSize: targetBracketSize,
+      bestThirdsCount,
+      createdMatches: insertedByPhase.length,
+    },
+  });
+
+  return {
+    bracketSize: targetBracketSize,
+    bestThirdsCount,
+    createdMatches: insertedByPhase.length,
+    createdChallenges,
+    rateLimited,
+  };
+}
+
+/**
+ * Met à jour l'état d'une série de phase finale après une synchronisation :
+ * - arrêt anticipé & annulation des parties ouvertes restantes
+ * - création séquentielle de la partie 2, 3 ou Armageddon
+ * - promotion du vainqueur vers le tour suivant (et création de la partie 1)
+ * - clôture du tournoi après la finale
+ */
+async function advanceKnockoutMatches(
+  tournamentId: string
+): Promise<{ createdChallenges: number; completedMatches: number; rateLimited: boolean }> {
+  const db = requireDb();
+
+  const [tournament] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament || tournament.status !== "phase_finale") {
+    return { createdChallenges: 0, completedMatches: 0, rateLimited: false };
+  }
+
+  const [allMatches, playerRows] = await Promise.all([
+    db
+      .select()
+      .from(matches)
+      .where(eq(matches.tournamentId, tournamentId)),
+    db
+      .select()
+      .from(players)
+      .where(eq(players.tournamentId, tournamentId)),
+  ]);
+
+  const knockoutMatches = allMatches.filter((m) => m.phase !== "poule");
+  const playerMap = new Map(playerRows.map((p) => [p.id, p]));
+  const matchMap = new Map(knockoutMatches.map((m) => [m.id, m]));
+
+  const kIds = knockoutMatches.map((m) => m.id);
+  const allGames =
+    kIds.length > 0
+      ? await db
+          .select()
+          .from(games)
+          .where(inArray(games.matchId, kIds))
+          .orderBy(asc(games.gameNumber))
+      : [];
+
+  let createdChallenges = 0;
+  let completedMatches = 0;
+  let rateLimited = false;
+
+  for (const match of knockoutMatches) {
+    if (match.status === "termine" || match.status === "annule") continue;
+    if (!match.playerAId || !match.playerBId) continue;
+
+    const matchGames = allGames.filter((g) => g.matchId === match.id);
+    const evaluation = evaluateSeries(
+      matchGames,
+      match.playerAId,
+      match.playerBId
+    );
+
+    if (evaluation.isComplete && evaluation.winnerId) {
+      // Annule toute partie ouverte résiduelle (arrêt anticipé).
+      for (const g of matchGames) {
+        if (g.status === "creee" && g.lichessGameId) {
+          try {
+            await cancelChallenge(g.lichessGameId);
+          } catch {
+            // Best effort : ne bloque pas la clôture de la série.
+          }
+          await db
+            .update(games)
+            .set({ status: "annulee", updatedAt: new Date() })
+            .where(eq(games.id, g.id));
+        }
+      }
+
+      await db
+        .update(matches)
+        .set({
+          status: "termine",
+          winnerId: evaluation.winnerId,
+          updatedAt: new Date(),
+        })
+        .where(eq(matches.id, match.id));
+
+      completedMatches += 1;
+
+      if (match.nextMatchId && match.nextMatchSlot) {
+        const nextUpdate =
+          match.nextMatchSlot === "a"
+            ? { playerAId: evaluation.winnerId, updatedAt: new Date() }
+            : { playerBId: evaluation.winnerId, updatedAt: new Date() };
+
+        await db
+          .update(matches)
+          .set(nextUpdate)
+          .where(eq(matches.id, match.nextMatchId));
+
+        const nextMatch = matchMap.get(match.nextMatchId);
+        if (nextMatch) {
+          if (match.nextMatchSlot === "a") {
+            nextMatch.playerAId = evaluation.winnerId;
+          } else {
+            nextMatch.playerBId = evaluation.winnerId;
+          }
+        }
+      } else if (match.phase === "finale") {
+        await db
+          .update(tournaments)
+          .set({ status: "termine", updatedAt: new Date() })
+          .where(eq(tournaments.id, tournamentId));
+      }
+
+      continue;
+    }
+
+    if (rateLimited) continue;
+
+    if (
+      evaluation.nextAction === "create_game_1" ||
+      evaluation.nextAction === "create_game_2" ||
+      evaluation.nextAction === "create_game_3" ||
+      evaluation.nextAction === "create_armageddon"
+    ) {
+      const nextGameNumber =
+        evaluation.nextAction === "create_game_1"
+          ? 1
+          : evaluation.nextAction === "create_game_2"
+            ? 2
+            : evaluation.nextAction === "create_game_3"
+              ? 3
+              : 4;
+      const isArmageddon = evaluation.nextAction === "create_armageddon";
+
+      // Evite tout doublon en cas d'appels concurrents.
+      const alreadyExists = matchGames.some(
+        (g) => g.gameNumber === nextGameNumber
+      );
+      if (alreadyExists) continue;
+
+      try {
+        const ok = await createKnockoutGameChallenge({
+          tournament,
+          match,
+          gameNumber: nextGameNumber,
+          isArmageddon,
+          playerMap,
+        });
+        if (ok) createdChallenges += 1;
+      } catch (err) {
+        if (err instanceof LichessRateLimitError) {
+          rateLimited = true;
+        } else {
+          throw err;
+        }
+      }
+    }
+  }
+
+  return { createdChallenges, completedMatches, rateLimited };
+}
+
+/**
+ * Synchronise toutes les parties actives d'un tournoi avec Lichess.
+ * Idempotente et protégée par un verrou en base de données (min 15 s).
+ */
+export async function syncTournament(
+  tournamentId: string,
+  options?: { force?: boolean }
+): Promise<SyncResult> {
+  const db = requireDb();
+  const lockKey = `tournament:${tournamentId}`;
+  const force = options?.force ?? false;
+
+  const lock = await acquireSyncLock(lockKey, force);
+  if (!lock.acquired) {
+    return {
+      synced: false,
+      reason: lock.reason,
+      checkedGames: 0,
+      updatedGames: 0,
+      createdChallenges: 0,
+      completedMatches: 0,
+      rateLimited: false,
+    };
+  }
+
+  let checkedGames = 0;
+  let updatedGames = 0;
+  let createdChallenges = 0;
+  let completedMatches = 0;
+  let rateLimited = false;
+
+  try {
+    const [tournament] = await db
+      .select()
+      .from(tournaments)
+      .where(eq(tournaments.id, tournamentId))
+      .limit(1);
+
+    if (!tournament) {
+      return {
+        synced: false,
+        reason: "Tournoi introuvable.",
+        checkedGames: 0,
+        updatedGames: 0,
+        createdChallenges: 0,
+        completedMatches: 0,
+        rateLimited: false,
+      };
+    }
+
+    const tournamentMatches = await db
+      .select()
+      .from(matches)
+      .where(eq(matches.tournamentId, tournamentId));
+    const matchById = new Map(tournamentMatches.map((m) => [m.id, m]));
+    const matchIds = tournamentMatches.map((m) => m.id);
+
+    const activeGames =
+      matchIds.length > 0
+        ? await db
+            .select()
+            .from(games)
+            .where(
+              and(
+                inArray(games.matchId, matchIds),
+                inArray(games.status, ["creee", "en_cours"])
+              )
+            )
+        : [];
+
+    const gameIdsToQuery = activeGames
+      .map((g) => g.lichessGameId)
+      .filter((id): id is string => Boolean(id));
+
+    checkedGames = gameIdsToQuery.length;
+
+    if (gameIdsToQuery.length > 0) {
+      const exported = await exportGamesByIds(gameIdsToQuery);
+
+      for (const game of activeGames) {
+        if (!game.lichessGameId) continue;
+        const remote = exported.get(game.lichessGameId);
+        const parentMatch = matchById.get(game.matchId);
+        if (!parentMatch) continue;
+
+        if (!remote) {
+          // Si la date d'expiration est dépassée sans démarrage, marquer comme expirée.
+          if (
+            game.status === "creee" &&
+            game.expiresAt &&
+            game.expiresAt.getTime() < Date.now()
+          ) {
+            await db
+              .update(games)
+              .set({ status: "expiree", updatedAt: new Date() })
+              .where(eq(games.id, game.id));
+            updatedGames += 1;
+          }
+          continue;
+        }
+
+        if (!isLichessGameFinished(remote.status)) {
+          const nextStatus = remote.status === "started" ? "en_cours" : "creee";
+          if (game.status !== nextStatus || game.lichessStatus !== remote.status) {
+            await db
+              .update(games)
+              .set({
+                status: nextStatus,
+                lichessStatus: remote.status,
+                updatedAt: new Date(),
+              })
+              .where(eq(games.id, game.id));
+            updatedGames += 1;
+
+            if (nextStatus === "en_cours" && parentMatch.status === "a_jouer") {
+              await db
+                .update(matches)
+                .set({ status: "en_cours", updatedAt: new Date() })
+                .where(eq(matches.id, parentMatch.id));
+            }
+          }
+          continue;
+        }
+
+        const result = normalizeLichessResult(remote);
+        if (!result) continue;
+
+        await db
+          .update(games)
+          .set({
+            status: "terminee",
+            lichessStatus: remote.status,
+            result,
+            updatedAt: new Date(),
+          })
+          .where(eq(games.id, game.id));
+        updatedGames += 1;
+
+        if (parentMatch.phase === "poule") {
+          const winnerId =
+            result === "white"
+              ? game.whitePlayerId
+              : result === "black"
+                ? game.blackPlayerId
+                : null;
+          await db
+            .update(matches)
+            .set({
+              status: "termine",
+              winnerId,
+              updatedAt: new Date(),
+            })
+            .where(eq(matches.id, parentMatch.id));
+          parentMatch.status = "termine";
+          completedMatches += 1;
+        }
+      }
+    }
+
+    // Progression automatique en poules : ouvre la journée suivante si la journée courante est finie.
+    if (tournament.status === "poules" && tournament.currentGroupRound > 0) {
+      const groupMatches = tournamentMatches.filter((m) => m.phase === "poule");
+      const maxRound = groupMatches.reduce((m, r) => Math.max(m, r.round), 0);
+      const currentRoundMatches = groupMatches.filter(
+        (m) => m.round === tournament.currentGroupRound
+      );
+      const currentRoundDone =
+        currentRoundMatches.length > 0 &&
+        currentRoundMatches.every(
+          (m) => m.status === "termine" || m.status === "annule"
+        );
+
+      if (currentRoundDone && tournament.currentGroupRound < maxRound) {
+        const opened = await openGroupRound(
+          tournamentId,
+          tournament.currentGroupRound + 1
+        );
+        createdChallenges += opened.createdChallenges;
+        if (opened.rateLimited) rateLimited = true;
+      }
+    }
+
+    // Progression automatique en phase finale (partie 2, 3, arrêt anticipé, Armageddon).
+    if (tournament.status === "phase_finale") {
+      const kResult = await advanceKnockoutMatches(tournamentId);
+      createdChallenges += kResult.createdChallenges;
+      completedMatches += kResult.completedMatches;
+      if (kResult.rateLimited) rateLimited = true;
+    }
+
+    await releaseSyncLock(lockKey, rateLimited ? { rateLimitedSeconds: 60 } : undefined);
+
+    return {
+      synced: true,
+      checkedGames,
+      updatedGames,
+      createdChallenges,
+      completedMatches,
+      rateLimited,
+    };
+  } catch (err) {
+    if (err instanceof LichessRateLimitError) {
+      await releaseSyncLock(lockKey, {
+        rateLimitedSeconds: err.retryAfterSeconds,
+      });
+      return {
+        synced: false,
+        reason: err.message,
+        checkedGames,
+        updatedGames,
+        createdChallenges,
+        completedMatches,
+        rateLimited: true,
+      };
+    }
+    await releaseSyncLock(lockKey);
+    if (err instanceof LichessApiError) {
+      return {
+        synced: false,
+        reason: err.message,
+        checkedGames,
+        updatedGames,
+        createdChallenges,
+        completedMatches,
+        rateLimited: false,
+      };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Synchronise tous les tournois actifs (poules ou phase finale).
+ */
+export async function syncAllActiveTournaments(): Promise<
+  Array<{ tournamentId: string; result: SyncResult }>
+> {
+  const db = requireDb();
+  const active = await db
+    .select({ id: tournaments.id })
+    .from(tournaments)
+    .where(inArray(tournaments.status, ["poules", "phase_finale"]));
+
+  const results: Array<{ tournamentId: string; result: SyncResult }> = [];
+  for (const t of active) {
+    const result = await syncTournament(t.id, { force: false });
+    results.push({ tournamentId: t.id, result });
+    if (result.rateLimited) break;
+  }
+  return results;
+}

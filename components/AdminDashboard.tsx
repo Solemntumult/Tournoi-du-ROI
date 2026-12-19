@@ -21,6 +21,9 @@ export interface AdminTournamentSummary {
   qualifiersPerGroup: number;
   clockLimitSeconds: number;
   clockIncrementSeconds: number;
+  currentGroupRound: number;
+  maxGroupRound: number;
+  pendingGroupMatches: number;
 }
 
 export function AdminDashboard({
@@ -42,7 +45,7 @@ export function AdminDashboard({
   const [rated, setRated] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
-  const [drawingId, setDrawingId] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<{
     kind: "ok" | "error";
@@ -135,11 +138,9 @@ export function AdminDashboard({
       ? `Lancer le tirage maintenant avec ${tournament.registeredCount} joueurs sur ${tournament.playerCount} prévus ? Les inscriptions seront fermées définitivement.`
       : `Lancer le tirage aléatoire des ${tournament.groupCount} poules ? Les inscriptions seront fermées définitivement.`;
 
-    if (!window.confirm(confirmation)) {
-      return;
-    }
+    if (!window.confirm(confirmation)) return;
 
-    setDrawingId(tournament.id);
+    setBusyKey(`draw:${tournament.id}`);
     try {
       const response = await fetch(
         `/api/admin/tournaments/${tournament.id}/draw`,
@@ -174,7 +175,149 @@ export function AdminDashboard({
         text: "Erreur réseau lors du tirage.",
       });
     } finally {
-      setDrawingId(null);
+      setBusyKey(null);
+    }
+  }
+
+  async function handleOpenRound(tournament: AdminTournamentSummary) {
+    setActionMessage(null);
+    const nextRound = tournament.currentGroupRound + 1;
+    if (
+      !window.confirm(
+        `Ouvrir la journée ${nextRound} et créer tous les défis Lichess correspondants pour « ${tournament.name} » ?`
+      )
+    ) {
+      return;
+    }
+
+    setBusyKey(`round:${tournament.id}`);
+    try {
+      const response = await fetch(
+        `/api/admin/tournaments/${tournament.id}/rounds/open`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ round: nextRound }),
+        }
+      );
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        round?: number;
+        createdChallenges?: number;
+      };
+
+      if (!response.ok) {
+        setActionMessage({
+          kind: "error",
+          text: payload.error ?? "Impossible d'ouvrir la journée.",
+        });
+        return;
+      }
+
+      setActionMessage({
+        kind: "ok",
+        text: `Journée n°${payload.round} ouverte (${payload.createdChallenges ?? 0} défis Lichess créés).`,
+        id: tournament.id,
+      });
+      router.refresh();
+    } catch {
+      setActionMessage({
+        kind: "error",
+        text: "Erreur réseau lors de l'ouverture de la journée.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleSync(tournament: AdminTournamentSummary) {
+    setActionMessage(null);
+    setBusyKey(`sync:${tournament.id}`);
+    try {
+      const response = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tournamentId: tournament.id, force: true }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        synced?: boolean;
+        reason?: string;
+        checkedGames?: number;
+        updatedGames?: number;
+        createdChallenges?: number;
+      };
+
+      if (!response.ok) {
+        setActionMessage({
+          kind: "error",
+          text: payload.reason ?? "Erreur lors de la synchronisation.",
+        });
+        return;
+      }
+
+      setActionMessage({
+        kind: "ok",
+        text: `Actualisation terminée : ${payload.checkedGames ?? 0} partie(s) vérifiée(s), ${payload.updatedGames ?? 0} mise(s) à jour, ${payload.createdChallenges ?? 0} nouveau(x) défi(s).`,
+        id: tournament.id,
+      });
+      router.refresh();
+    } catch {
+      setActionMessage({
+        kind: "error",
+        text: "Erreur réseau lors de l'actualisation.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleStartKnockout(tournament: AdminTournamentSummary) {
+    setActionMessage(null);
+    if (
+      !window.confirm(
+        `Générer l'arbre final et créer la 1re partie de chaque confrontation pour « ${tournament.name} » ?`
+      )
+    ) {
+      return;
+    }
+
+    setBusyKey(`ko:${tournament.id}`);
+    try {
+      const response = await fetch(
+        `/api/admin/tournaments/${tournament.id}/start-knockout`,
+        { method: "POST" }
+      );
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        bracketSize?: number;
+        bestThirdsCount?: number;
+        createdChallenges?: number;
+      };
+
+      if (!response.ok) {
+        setActionMessage({
+          kind: "error",
+          text: payload.error ?? "Impossible de lancer la phase finale.",
+        });
+        return;
+      }
+
+      setActionMessage({
+        kind: "ok",
+        text: `Phase finale lancée (${payload.bracketSize} qualifiés${payload.bestThirdsCount ? ` dont ${payload.bestThirdsCount} meilleurs 3e` : ""}, ${payload.createdChallenges ?? 0} défis créés).`,
+        id: tournament.id,
+      });
+      router.refresh();
+    } catch {
+      setActionMessage({
+        kind: "error",
+        text: "Erreur réseau lors du lancement de la phase finale.",
+      });
+    } finally {
+      setBusyKey(null);
     }
   }
 
@@ -485,7 +628,7 @@ export function AdminDashboard({
                 href={`/t/${actionMessage.id}`}
                 className="font-medium underline underline-offset-4"
               >
-                Voir les poules
+                Ouvrir le tournoi
               </Link>
             ) : null}
           </p>
@@ -501,10 +644,22 @@ export function AdminDashboard({
               const canDraw =
                 tournament.status === "inscriptions" &&
                 tournament.registeredCount >= tournament.groupCount * 2;
+              const canOpenNextRound =
+                tournament.status === "poules" &&
+                (tournament.maxGroupRound === 0 ||
+                  tournament.currentGroupRound < tournament.maxGroupRound);
+              const canStartKnockout =
+                tournament.status === "poules" &&
+                tournament.maxGroupRound > 0 &&
+                tournament.pendingGroupMatches === 0;
+              const canSync =
+                tournament.status === "poules" ||
+                tournament.status === "phase_finale";
+
               return (
                 <div
                   key={tournament.id}
-                  className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between"
                 >
                   <div className="space-y-1">
                     <Link
@@ -522,13 +677,19 @@ export function AdminDashboard({
                         tournament.clockLimitSeconds,
                         tournament.clockIncrementSeconds
                       )}
+                      {tournament.status === "poules" &&
+                      tournament.maxGroupRound > 0
+                        ? ` · Journée ${tournament.currentGroupRound}/${tournament.maxGroupRound}`
+                        : ""}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
+
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center rounded border border-line bg-page px-2.5 py-1 text-xs font-medium text-ink-secondary">
                       {TOURNAMENT_STATUS_LABELS[tournament.status] ??
                         tournament.status}
                     </span>
+
                     {tournament.status === "inscriptions" ? (
                       <>
                         <Link
@@ -539,15 +700,56 @@ export function AdminDashboard({
                         </Link>
                         <button
                           type="button"
-                          disabled={!canDraw || drawingId === tournament.id}
+                          disabled={
+                            !canDraw || busyKey === `draw:${tournament.id}`
+                          }
                           onClick={() => handleDraw(tournament)}
                           className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
                         >
-                          {drawingId === tournament.id
+                          {busyKey === `draw:${tournament.id}`
                             ? "Tirage..."
                             : "Lancer le tirage"}
                         </button>
                       </>
+                    ) : null}
+
+                    {canOpenNextRound ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === `round:${tournament.id}`}
+                        onClick={() => handleOpenRound(tournament)}
+                        className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+                      >
+                        {busyKey === `round:${tournament.id}`
+                          ? "Création défis..."
+                          : `Ouvrir journée ${tournament.currentGroupRound + 1}`}
+                      </button>
+                    ) : null}
+
+                    {canStartKnockout ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === `ko:${tournament.id}`}
+                        onClick={() => handleStartKnockout(tournament)}
+                        className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+                      >
+                        {busyKey === `ko:${tournament.id}`
+                          ? "Lancement..."
+                          : "Lancer phase finale"}
+                      </button>
+                    ) : null}
+
+                    {canSync ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === `sync:${tournament.id}`}
+                        onClick={() => handleSync(tournament)}
+                        className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-muted hover:text-ink disabled:opacity-50 transition-colors"
+                      >
+                        {busyKey === `sync:${tournament.id}`
+                          ? "Synchro..."
+                          : "Actualiser"}
+                      </button>
                     ) : null}
                   </div>
                 </div>

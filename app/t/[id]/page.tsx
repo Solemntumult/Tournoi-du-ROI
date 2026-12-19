@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { getDb } from "@/db";
-import { groups, players, tournaments } from "@/db/schema";
+import { isDatabaseConfigured } from "@/db";
+import { loadTournamentOverview } from "@/lib/tournament-data";
 import {
   TOURNAMENT_STATUS_LABELS,
+  computeBracketPlan,
   formatBracketSummary,
   formatClock,
   getGroupBalanceWarning,
 } from "@/lib/tournament-rules";
+import { AutoSync } from "@/components/AutoSync";
+import { KnockoutBracket } from "@/components/KnockoutBracket";
 
 export const dynamic = "force-dynamic";
 
@@ -21,54 +23,35 @@ export default async function TournamentPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  if (!uuidSchema.safeParse(id).success) {
+  if (!uuidSchema.safeParse(id).success || !isDatabaseConfigured()) {
     notFound();
   }
 
-  const db = getDb();
-  if (!db) {
+  const overview = await loadTournamentOverview(id);
+  if (!overview) {
     notFound();
   }
 
-  const [tournament] = await db
-    .select()
-    .from(tournaments)
-    .where(eq(tournaments.id, id))
-    .limit(1);
-
-  if (!tournament) {
-    notFound();
-  }
-
-  const [registeredPlayers, tournamentGroups] = await Promise.all([
-    db
-      .select({
-        id: players.id,
-        displayName: players.displayName,
-        lichessUsername: players.lichessUsername,
-        lichessUsernameDisplay: players.lichessUsernameDisplay,
-        groupId: players.groupId,
-        createdAt: players.createdAt,
-      })
-      .from(players)
-      .where(eq(players.tournamentId, id))
-      .orderBy(asc(players.createdAt)),
-    db
-      .select({
-        id: groups.id,
-        name: groups.name,
-      })
-      .from(groups)
-      .where(eq(groups.tournamentId, id))
-      .orderBy(asc(groups.name)),
-  ]);
+  const {
+    tournament,
+    players,
+    playerMap,
+    groups,
+    knockoutMatches,
+    bestThirds,
+    qualifiedIds,
+    bestThirdIds,
+    eliminatedPlayers,
+    maxGroupRound,
+  } = overview;
 
   const isOpen = tournament.status === "inscriptions";
-  const isFull = registeredPlayers.length >= tournament.playerCount;
+  const isFull = players.length >= tournament.playerCount;
+  const syncEnabled =
+    tournament.status === "poules" || tournament.status === "phase_finale";
+
   const effectivePlayerCount =
-    tournamentGroups.length > 0
-      ? registeredPlayers.length
-      : tournament.playerCount;
+    groups.length > 0 ? players.length : tournament.playerCount;
   const warning = getGroupBalanceWarning(
     effectivePlayerCount,
     tournament.groupCount
@@ -78,18 +61,20 @@ export default async function TournamentPage({
     tournament.groupCount,
     tournament.qualifiersPerGroup
   );
-
-  const playersByGroup = new Map<string, typeof registeredPlayers>();
-  for (const player of registeredPlayers) {
-    if (!player.groupId) continue;
-    const list = playersByGroup.get(player.groupId) ?? [];
-    list.push(player);
-    playersByGroup.set(player.groupId, list);
-  }
+  const plan =
+    groups.length > 0
+      ? computeBracketPlan(
+          effectivePlayerCount,
+          groups.length,
+          tournament.qualifiersPerGroup
+        )
+      : null;
 
   return (
     <div className="space-y-8">
-      <section className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-start sm:justify-between">
+      <AutoSync tournamentId={tournament.id} enabled={syncEnabled} />
+
+      <section className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
             {TOURNAMENT_STATUS_LABELS[tournament.status] ?? tournament.status}
@@ -98,19 +83,34 @@ export default async function TournamentPage({
             {tournament.name}
           </h1>
           <p className="text-sm text-ink-secondary tabular-nums">
-            {registeredPlayers.length} / {tournament.playerCount} joueurs ·{" "}
+            {players.length} / {tournament.playerCount} joueurs ·{" "}
             {tournament.groupCount} poules · {bracketSummary}
           </p>
         </div>
 
-        {isOpen && !isFull ? (
-          <Link
-            href={`/t/${tournament.id}/inscription`}
-            className="inline-flex w-fit items-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover transition-colors"
-          >
-            S&apos;inscrire au tournoi
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {isOpen && !isFull ? (
+            <Link
+              href={`/t/${tournament.id}/inscription`}
+              className="inline-flex items-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover transition-colors"
+            >
+              S&apos;inscrire au tournoi
+            </Link>
+          ) : null}
+          {groups.length > 0 ? (
+            <nav className="flex items-center gap-2 text-sm">
+              <span className="rounded-md border border-accent bg-accent px-3 py-1.5 font-medium text-white">
+                Classements &amp; Arbre
+              </span>
+              <Link
+                href={`/t/${tournament.id}/matchs`}
+                className="rounded-md border border-line bg-surface px-3 py-1.5 text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
+              >
+                Matchs
+              </Link>
+            </nav>
+          ) : null}
+        </div>
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -139,9 +139,11 @@ export default async function TournamentPage({
           </p>
         </div>
         <div className="rounded-lg border border-line bg-surface px-4 py-3">
-          <p className="text-xs text-ink-muted">Fenêtre par journée</p>
+          <p className="text-xs text-ink-muted">Journée en cours</p>
           <p className="mt-1 text-base font-semibold text-ink tabular-nums">
-            {tournament.roundWindowHours} h
+            {tournament.currentGroupRound > 0
+              ? `${tournament.currentGroupRound}${maxGroupRound > 0 ? ` / ${maxGroupRound}` : ""}`
+              : "—"}
           </p>
         </div>
       </section>
@@ -152,49 +154,172 @@ export default async function TournamentPage({
         </p>
       ) : null}
 
-      {tournamentGroups.length > 0 ? (
+      {knockoutMatches.length > 0 ? (
+        <KnockoutBracket
+          matches={knockoutMatches}
+          playerMap={playerMap}
+          eliminatedPlayers={eliminatedPlayers}
+        />
+      ) : null}
+
+      {groups.length > 0 ? (
         <section className="space-y-4">
-          <h2 className="text-base font-semibold text-ink">Poules</h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            {tournamentGroups.map((group) => {
-              const members = playersByGroup.get(group.id) ?? [];
-              return (
-                <div
-                  key={group.id}
-                  className="overflow-hidden rounded-lg border border-line bg-surface"
-                >
-                  <div className="flex items-center justify-between border-b border-line bg-page px-4 py-2.5">
-                    <h3 className="text-sm font-semibold text-ink">
-                      Poule {group.name}
-                    </h3>
-                    <span className="text-xs text-ink-muted tabular-nums">
-                      {members.length} joueurs
-                    </span>
-                  </div>
-                  <ul className="divide-y divide-line text-sm">
-                    {members.map((player) => (
-                      <li
-                        key={player.id}
-                        className="flex items-center justify-between px-4 py-2.5"
-                      >
-                        <span className="font-medium text-ink">
-                          {player.displayName}
-                        </span>
-                        <a
-                          href={`https://lichess.org/@/${encodeURIComponent(player.lichessUsernameDisplay)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs text-accent hover:underline"
-                        >
-                          {player.lichessUsernameDisplay}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-ink">
+              Poules &amp; Classements
+            </h2>
+            <span className="text-xs text-ink-muted">
+              Départage : points, confrontation directe, victoires
+            </span>
           </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {groups.map((group) => (
+              <div
+                key={group.id}
+                className="overflow-hidden rounded-lg border border-line bg-surface"
+              >
+                <div className="flex items-center justify-between border-b border-line bg-page px-4 py-2.5">
+                  <h3 className="text-sm font-semibold text-ink">
+                    Poule {group.name}
+                  </h3>
+                  <span className="text-xs text-ink-muted tabular-nums">
+                    {group.players.length} joueurs
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="border-b border-line bg-page/50 text-xs font-medium text-ink-secondary">
+                      <tr>
+                        <th className="px-3 py-2 w-8">#</th>
+                        <th className="px-3 py-2">Joueur</th>
+                        <th className="px-2 py-2 text-center">J</th>
+                        <th className="px-2 py-2 text-center">V</th>
+                        <th className="px-2 py-2 text-center">N</th>
+                        <th className="px-2 py-2 text-center">D</th>
+                        <th className="px-3 py-2 text-right">Pts</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {group.standings.map((row) => {
+                        const isQualified = qualifiedIds.has(row.playerId);
+                        const isBestThird = bestThirdIds.has(row.playerId);
+                        return (
+                          <tr
+                            key={row.playerId}
+                            className={isQualified ? "bg-muted/35" : undefined}
+                          >
+                            <td className="px-3 py-2.5 text-ink-muted tabular-nums">
+                              {row.rank}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-ink">
+                                  {row.displayName}
+                                </span>
+                                {isBestThird ? (
+                                  <span className="rounded border border-line-strong bg-page px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                                    3e Q
+                                  </span>
+                                ) : isQualified && group.isComplete ? (
+                                  <span className="rounded border border-accent/30 bg-page px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                                    Q
+                                  </span>
+                                ) : null}
+                                {row.needsTiebreakDecision ? (
+                                  <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
+                                    Égalité
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                              {row.played}
+                            </td>
+                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                              {row.wins}
+                            </td>
+                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                              {row.draws}
+                            </td>
+                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                              {row.losses}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-ink">
+                              {row.points}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {bestThirds.length > 0 && plan && plan.bestExtraNeeded > 0 ? (
+            <div className="overflow-hidden rounded-lg border border-line bg-surface">
+              <div className="flex items-center justify-between border-b border-line bg-page px-4 py-2.5">
+                <h3 className="text-sm font-semibold text-ink">
+                  Classement des meilleurs troisièmes
+                </h3>
+                <span className="text-xs text-ink-muted tabular-nums">
+                  {plan.bestExtraNeeded} qualifié(s)
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="border-b border-line bg-page/50 text-xs font-medium text-ink-secondary">
+                    <tr>
+                      <th className="px-3 py-2 w-8">#</th>
+                      <th className="px-3 py-2">Joueur</th>
+                      <th className="px-3 py-2">Poule</th>
+                      <th className="px-2 py-2 text-center">J</th>
+                      <th className="px-2 py-2 text-center">V</th>
+                      <th className="px-3 py-2 text-right">Pts</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {bestThirds.map((row, idx) => {
+                      const qualified = idx < plan.bestExtraNeeded;
+                      return (
+                        <tr
+                          key={row.playerId}
+                          className={qualified ? "bg-muted/35" : undefined}
+                        >
+                          <td className="px-3 py-2 tabular-nums text-ink-muted">
+                            {idx + 1}
+                          </td>
+                          <td className="px-3 py-2 font-medium text-ink">
+                            {row.displayName}{" "}
+                            {qualified ? (
+                              <span className="ml-1 rounded border border-line-strong bg-page px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                                Q
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="px-3 py-2 text-ink-secondary">
+                            {row.groupName ?? "—"}
+                          </td>
+                          <td className="px-2 py-2 text-center tabular-nums text-ink-secondary">
+                            {row.played}
+                          </td>
+                          <td className="px-2 py-2 text-center tabular-nums text-ink-secondary">
+                            {row.wins}
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold tabular-nums text-ink">
+                            {row.points}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : (
         <section className="space-y-3">
@@ -203,11 +328,11 @@ export default async function TournamentPage({
               Joueurs inscrits
             </h2>
             <span className="text-xs text-ink-muted tabular-nums">
-              {registeredPlayers.length} / {tournament.playerCount}
+              {players.length} / {tournament.playerCount}
             </span>
           </div>
 
-          {registeredPlayers.length === 0 ? (
+          {players.length === 0 ? (
             <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
               Aucun joueur inscrit pour le moment.
             </div>
@@ -222,7 +347,7 @@ export default async function TournamentPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {registeredPlayers.map((player, index) => (
+                  {players.map((player, index) => (
                     <tr key={player.id}>
                       <td className="px-4 py-2.5 text-ink-muted tabular-nums">
                         {index + 1}
