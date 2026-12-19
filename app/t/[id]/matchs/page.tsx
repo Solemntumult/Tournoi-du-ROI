@@ -83,9 +83,21 @@ export default async function TournamentMatchesPage({
           </h1>
         </div>
 
-        <nav className="flex items-center gap-2 text-sm">
+        <nav className="flex flex-wrap items-center gap-2 text-sm">
+          {tournament.status === "termine" ? (
+            <Link
+              href={`/t/${tournament.id}`}
+              className="rounded-md border border-[#c59b27]/50 bg-page px-3 py-1.5 font-medium text-[#9b7a1a] hover:bg-muted transition-colors"
+            >
+              Le Roi du Mois
+            </Link>
+          ) : null}
           <Link
-            href={`/t/${tournament.id}`}
+            href={
+              tournament.status === "termine"
+                ? `/t/${tournament.id}?details=1`
+                : `/t/${tournament.id}`
+            }
             className="rounded-md border border-line bg-surface px-3 py-1.5 text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
           >
             Classements &amp; Arbre

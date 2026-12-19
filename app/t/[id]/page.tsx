@@ -12,6 +12,7 @@ import {
   isScheduledInFuture,
 } from "@/lib/tournament-rules";
 import { AutoSync } from "@/components/AutoSync";
+import { ChampionCelebration } from "@/components/ChampionCelebration";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { LocalDateTime } from "@/components/LocalDateTime";
 
@@ -21,10 +22,16 @@ const uuidSchema = z.string().uuid();
 
 export default async function TournamentPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ details?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, resolvedSearchParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+  const showDetails = resolvedSearchParams.details === "1";
   if (!uuidSchema.safeParse(id).success || !isDatabaseConfigured()) {
     notFound();
   }
@@ -46,6 +53,23 @@ export default async function TournamentPage({
     eliminatedPlayers,
     maxGroupRound,
   } = overview;
+
+  const finalMatch = knockoutMatches.find((m) => m.phase === "finale");
+  const champion =
+    tournament.status === "termine" && finalMatch?.winnerId
+      ? playerMap.get(finalMatch.winnerId) ?? null
+      : null;
+
+  if (champion && !showDetails) {
+    return (
+      <ChampionCelebration
+        tournamentId={tournament.id}
+        tournamentName={tournament.name}
+        winnerName={champion.displayName}
+        winnerLichessUsername={champion.lichessUsernameDisplay}
+      />
+    );
+  }
 
   const isOpen = tournament.status === "inscriptions";
   const isFull = players.length >= tournament.playerCount;
@@ -102,6 +126,14 @@ export default async function TournamentPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {champion ? (
+            <Link
+              href={`/t/${tournament.id}`}
+              className="inline-flex items-center rounded-md border border-[#c59b27]/50 bg-page px-3 py-1.5 text-sm font-medium text-[#9b7a1a] hover:bg-muted transition-colors"
+            >
+              Le Roi du Mois
+            </Link>
+          ) : null}
           {isOpen && !isFull ? (
             <Link
               href={`/t/${tournament.id}/inscription`}
