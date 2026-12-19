@@ -751,6 +751,13 @@ export function AdminDashboard({
                           : "Actualiser"}
                       </button>
                     ) : null}
+
+                    <Link
+                      href={`/admin/tournois/${tournament.id}`}
+                      className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
+                    >
+                      Audit / Corriger
+                    </Link>
                   </div>
                 </div>
               );

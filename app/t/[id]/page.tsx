@@ -215,9 +215,15 @@ export default async function TournamentPage({
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="flex items-center gap-2">
-                                <span className="font-medium text-ink">
+                                <Link
+                                  href={`/t/${tournament.id}/joueur/${encodeURIComponent(
+                                    playerMap.get(row.playerId)?.lichessUsername ??
+                                      row.lichessUsernameDisplay.toLowerCase()
+                                  )}`}
+                                  className="font-medium text-ink hover:text-accent hover:underline"
+                                >
                                   {row.displayName}
-                                </span>
+                                </Link>
                                 {isBestThird ? (
                                   <span className="rounded border border-line-strong bg-page px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
                                     3e Q
