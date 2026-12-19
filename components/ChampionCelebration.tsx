@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { CrownIcon } from "@/components/ChessIcons";
 
 interface ConfettiPiece {
   x: number;
@@ -17,11 +18,11 @@ interface ConfettiPiece {
 }
 
 const CONFETTI_COLORS = [
-  "#1d2d44", // accent marine
-  "#c59b27", // or sobre
-  "#dfc066", // or clair
-  "#6e7785", // ardoise
-  "#3b4d66", // bleu nuit clair
+  "#d6ad62", // accent doré
+  "#e3bf7c", // or clair
+  "#f4f1e9", // ivoire
+  "#43b581", // vert sobre
+  "#788292", // ardoise
 ];
 
 export function ChampionCelebration({
@@ -65,26 +66,26 @@ export function ChampionCelebration({
     resize();
     window.addEventListener("resize", resize);
 
-    const pieceCount = Math.min(90, Math.max(45, Math.floor(width / 16)));
+    const pieceCount = Math.min(72, Math.max(36, Math.floor(width / 20)));
     const pieces: ConfettiPiece[] = Array.from({ length: pieceCount }, () => ({
       x: Math.random() * width,
       y: Math.random() * -height,
-      w: 6 + Math.random() * 6,
-      h: 4 + Math.random() * 4,
-      vx: (Math.random() - 0.5) * 1.4,
-      vy: 1.6 + Math.random() * 2.1,
+      w: 5 + Math.random() * 5,
+      h: 3 + Math.random() * 4,
+      vx: (Math.random() - 0.5) * 1.1,
+      vy: 1.4 + Math.random() * 1.8,
       angle: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 0.12,
+      spin: (Math.random() - 0.5) * 0.1,
       color:
         CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)]!,
-      opacity: 0.55 + Math.random() * 0.35,
+      opacity: 0.4 + Math.random() * 0.4,
     }));
 
     const tick = () => {
       ctx.clearRect(0, 0, width, height);
 
       for (const p of pieces) {
-        p.x += p.vx + Math.sin(p.angle) * 0.35;
+        p.x += p.vx + Math.sin(p.angle) * 0.3;
         p.y += p.vy;
         p.angle += p.spin;
 
@@ -116,22 +117,26 @@ export function ChampionCelebration({
   }, []);
 
   return (
-    <div className="relative min-h-[65vh] flex flex-col items-center justify-center py-12 px-4">
+    <div className="relative min-h-[68vh] flex flex-col items-center justify-center py-10 px-2 sm:px-4">
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 h-full w-full z-0"
       />
 
-      <section className="relative z-10 w-full max-w-2xl rounded-xl border border-line bg-surface/95 backdrop-blur-sm px-6 py-12 text-center shadow-sm sm:px-12 sm:py-16 space-y-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#9b7a1a] sm:text-sm">
+      <section className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-gold-border bg-card/95 backdrop-blur-md chess-grid-subtle px-6 py-12 text-center shadow-2xl sm:px-14 sm:py-16 space-y-7 animate-reveal">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold-border bg-gold-soft text-gold">
+          <CrownIcon className="h-8 w-8" />
+        </div>
+
+        <p className="text-xs font-semibold uppercase tracking-[0.26em] text-gold sm:text-sm">
           Le Roi du Mois
         </p>
 
-        <div className="mx-auto h-px w-16 bg-line-strong" />
+        <div className="mx-auto h-px w-20 bg-gold-border" />
 
         <div className="space-y-3">
-          <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-6xl">
+          <h1 className="font-display text-4xl font-semibold tracking-tight text-ink sm:text-6xl">
             {winnerName}
           </h1>
 
@@ -141,9 +146,9 @@ export function ChampionCelebration({
               href={`https://lichess.org/@/${encodeURIComponent(winnerLichessUsername)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-accent hover:underline"
+              className="font-medium text-gold hover:underline"
             >
-              {winnerLichessUsername}
+              @{winnerLichessUsername}
             </a>
           </p>
         </div>
@@ -153,15 +158,15 @@ export function ChampionCelebration({
         <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
           <Link
             href={`/t/${tournamentId}?details=1`}
-            className="inline-flex items-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover transition-colors"
+            className="tdr-btn-primary px-5 py-2.5 text-sm"
           >
             Voir le tournoi
           </Link>
           <Link
-            href="/"
-            className="inline-flex items-center rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
+            href="/roi-du-mois"
+            className="tdr-btn-secondary px-5 py-2.5 text-sm"
           >
-            Tous les tournois
+            Palmarès complet
           </Link>
         </div>
       </section>

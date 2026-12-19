@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { isDatabaseConfigured } from "@/db";
+import { PHASE_LABELS } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
 import {
-  TOURNAMENT_STATUS_LABELS,
   computeBracketPlan,
   formatBracketSummary,
   formatClock,
@@ -13,12 +13,21 @@ import {
 } from "@/lib/tournament-rules";
 import { AutoSync } from "@/components/AutoSync";
 import { ChampionCelebration } from "@/components/ChampionCelebration";
+import { CalendarIcon, CrownIcon } from "@/components/ChessIcons";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { LocalDateTime } from "@/components/LocalDateTime";
+import { RulesAccordion } from "@/components/RulesAccordion";
+import { TournamentStatusBadge } from "@/components/StatusBadge";
 
 export const dynamic = "force-dynamic";
 
 const uuidSchema = z.string().uuid();
+
+function formatSeriesScore(score: number): string {
+  return Number.isInteger(score)
+    ? String(score)
+    : score.toFixed(1).replace(".", ",");
+}
 
 export default async function TournamentPage({
   params,
@@ -32,6 +41,7 @@ export default async function TournamentPage({
     searchParams,
   ]);
   const showDetails = resolvedSearchParams.details === "1";
+
   if (!uuidSchema.safeParse(id).success || !isDatabaseConfigured()) {
     notFound();
   }
@@ -46,15 +56,15 @@ export default async function TournamentPage({
     players,
     playerMap,
     groups,
+    groupMatches,
     knockoutMatches,
     bestThirds,
     qualifiedIds,
     bestThirdIds,
     eliminatedPlayers,
-    maxGroupRound,
   } = overview;
 
-  const finalMatch = knockoutMatches.find((m) => m.phase === "finale");
+  const finalMatch = knockoutMatches.find((m) => m.phase === "finale") ?? null;
   const champion =
     tournament.status === "termine" && finalMatch?.winnerId
       ? playerMap.get(finalMatch.winnerId) ?? null
@@ -72,6 +82,7 @@ export default async function TournamentPage({
   }
 
   const isOpen = tournament.status === "inscriptions";
+  const isFinished = tournament.status === "termine";
   const isFull = players.length >= tournament.playerCount;
   const startsAtIso = tournament.startsAt
     ? tournament.startsAt.toISOString()
@@ -102,115 +113,324 @@ export default async function TournamentPage({
         )
       : null;
 
+  // Statistiques réelles calculées à partir des matchs existants.
+  const allMatches = [...groupMatches, ...knockoutMatches];
+  const finishedMatchesCount = allMatches.filter(
+    (m) => m.status === "termine"
+  ).length;
+  const remainingMatchesCount = allMatches.filter(
+    (m) => m.status !== "termine" && m.status !== "annule"
+  ).length;
+  const totalQualifiers = plan?.targetBracketSize ?? tournament.groupCount * tournament.qualifiersPerGroup;
+
+  const progressPercent =
+    allMatches.length > 0
+      ? Math.round((finishedMatchesCount / allMatches.length) * 100)
+      : tournament.playerCount > 0
+        ? Math.round((players.length / tournament.playerCount) * 100)
+        : 0;
+
+  // Finaliste et score de la finale pour la section "LE ROI DU TOURNOI".
+  const finalist =
+    champion && finalMatch
+      ? (() => {
+          const oppId =
+            finalMatch.playerAId === champion.id
+              ? finalMatch.playerBId
+              : finalMatch.playerAId;
+          return oppId ? playerMap.get(oppId) ?? null : null;
+        })()
+      : null;
+
+  const finalScoreLabel =
+    champion && finalMatch?.series
+      ? (() => {
+          const champScore =
+            finalMatch.playerAId === champion.id
+              ? finalMatch.series.scoreA
+              : finalMatch.series.scoreB;
+          const oppScore =
+            finalMatch.playerAId === champion.id
+              ? finalMatch.series.scoreB
+              : finalMatch.series.scoreA;
+          return `${formatSeriesScore(champScore)} – ${formatSeriesScore(oppScore)}${
+            finalMatch.series.decidedByArmageddon ? " (Armageddon)" : ""
+          }`;
+        })()
+      : null;
+
+  // Parcours réel du champion en phase finale.
+  const championPath = champion
+    ? knockoutMatches
+        .filter(
+          (m) =>
+            m.status === "termine" &&
+            (m.playerAId === champion.id || m.playerBId === champion.id)
+        )
+        .map((m) => {
+          const oppId =
+            m.playerAId === champion.id ? m.playerBId : m.playerAId;
+          const opp = oppId ? playerMap.get(oppId) : null;
+          const champScore = m.series
+            ? m.playerAId === champion.id
+              ? m.series.scoreA
+              : m.series.scoreB
+            : null;
+          const oppScore = m.series
+            ? m.playerAId === champion.id
+              ? m.series.scoreB
+              : m.series.scoreA
+            : null;
+          return {
+            id: m.id,
+            phaseLabel: PHASE_LABELS[m.phase] ?? m.phase,
+            opponentName: opp?.displayName ?? "—",
+            score:
+              champScore !== null && oppScore !== null
+                ? `${formatSeriesScore(champScore)} – ${formatSeriesScore(oppScore)}`
+                : "—",
+            armageddon: Boolean(m.series?.decidedByArmageddon),
+          };
+        })
+    : [];
+
   return (
     <div className="space-y-8">
       <AutoSync tournamentId={tournament.id} enabled={syncEnabled} />
 
-      <section className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-            {TOURNAMENT_STATUS_LABELS[tournament.status] ?? tournament.status}
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            {tournament.name}
-          </h1>
-          <p className="text-sm text-ink-secondary tabular-nums">
-            {players.length} / {tournament.playerCount} joueurs ·{" "}
-            {tournament.groupCount} poules · {bracketSummary}
-          </p>
-          {startsAtIso && isOpen ? (
-            <p className="text-sm font-medium text-ink">
-              Début prévu : <LocalDateTime iso={startsAtIso} />
-            </p>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {champion ? (
-            <Link
-              href={`/t/${tournament.id}`}
-              className="inline-flex items-center rounded-md border border-[#c59b27]/50 bg-page px-3 py-1.5 text-sm font-medium text-[#9b7a1a] hover:bg-muted transition-colors"
-            >
-              Le Roi du Mois
-            </Link>
-          ) : null}
-          {isOpen && !isFull ? (
-            <Link
-              href={`/t/${tournament.id}/inscription`}
-              className="inline-flex items-center rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover transition-colors"
-            >
-              S&apos;inscrire au tournoi
-            </Link>
-          ) : null}
-          {groups.length > 0 ? (
-            <nav className="flex items-center gap-2 text-sm">
-              <span className="rounded-md border border-accent bg-accent px-3 py-1.5 font-medium text-white">
-                Classements &amp; Arbre
+      {/* En-tête du tournoi */}
+      <section className="space-y-5 border-b border-line pb-7 animate-reveal">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <TournamentStatusBadge status={tournament.status} />
+              <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                <CalendarIcon className="h-3.5 w-3.5" />
+                <LocalDateTime
+                  iso={(tournament.startsAt ?? tournament.createdAt).toISOString()}
+                />
               </span>
+            </div>
+
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
+              {tournament.name}
+            </h1>
+
+            <p className="text-sm text-ink-secondary tabular-nums">
+              {players.length} / {tournament.playerCount} participants
+              {isFinished
+                ? " · Compétition terminée"
+                : allMatches.length > 0
+                  ? ` · ${finishedMatchesCount} / ${allMatches.length} matchs terminés (${progressPercent}%)`
+                  : " · En attente du démarrage"}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {champion ? (
               <Link
-                href={`/t/${tournament.id}/matchs`}
-                className="rounded-md border border-line bg-surface px-3 py-1.5 text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
+                href={`/t/${tournament.id}`}
+                className="tdr-btn-secondary border-gold-border bg-gold-soft px-3.5 py-2 text-sm text-gold hover:bg-gold/20"
               >
-                Matchs
+                <CrownIcon className="h-4 w-4" />
+                <span>Le Roi du Mois</span>
               </Link>
-            </nav>
-          ) : null}
+            ) : null}
+
+            {isOpen && !isFull ? (
+              <Link
+                href={`/t/${tournament.id}/inscription`}
+                className="tdr-btn-primary px-4 py-2 text-sm"
+              >
+                S&apos;inscrire au tournoi
+              </Link>
+            ) : null}
+
+            {groups.length > 0 ? (
+              <nav
+                aria-label="Navigation du tournoi"
+                className="inline-flex rounded-lg border border-line bg-surface p-1 text-sm"
+              >
+                <span className="rounded-md bg-card px-3 py-1.5 font-medium text-gold border border-gold-border/60">
+                  Vue d&apos;ensemble
+                </span>
+                <Link
+                  href={`/t/${tournament.id}/matchs`}
+                  className="rounded-md px-3 py-1.5 text-ink-secondary hover:text-ink transition-colors"
+                >
+                  Matchs
+                </Link>
+              </nav>
+            ) : null}
+          </div>
         </div>
+
+        {/* Barre de progression générale */}
+        {!isFinished && (allMatches.length > 0 || tournament.playerCount > 0) ? (
+          <div className="space-y-1.5">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  allMatches.length > 0 ? "bg-win" : "bg-gold"
+                }`}
+                style={{ width: `${Math.min(100, progressPercent)}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border border-line bg-surface px-4 py-3">
-          <p className="text-xs text-ink-muted">Cadence des matchs</p>
-          <p className="mt-1 text-base font-semibold text-ink tabular-nums">
-            {formatClock(
-              tournament.clockLimitSeconds,
-              tournament.clockIncrementSeconds
-            )}
-          </p>
-        </div>
-        <div className="rounded-lg border border-line bg-surface px-4 py-3">
-          <p className="text-xs text-ink-muted">Armageddon</p>
-          <p className="mt-1 text-base font-semibold text-ink tabular-nums">
-            {formatClock(
-              tournament.armageddonLimitSeconds,
-              tournament.armageddonIncrementSeconds
-            )}
-          </p>
-        </div>
-        <div className="rounded-lg border border-line bg-surface px-4 py-3">
-          <p className="text-xs text-ink-muted">Barème de poule</p>
-          <p className="mt-1 text-base font-semibold text-ink tabular-nums">
-            3 / 1 / 0
-          </p>
-        </div>
-        <div className="rounded-lg border border-line bg-surface px-4 py-3">
-          <p className="text-xs text-ink-muted">Journée en cours</p>
-          <p className="mt-1 text-base font-semibold text-ink tabular-nums">
-            {tournament.currentGroupRound > 0
-              ? `${tournament.currentGroupRound}${maxGroupRound > 0 ? ` / ${maxGroupRound}` : ""}`
-              : "—"}
-          </p>
-        </div>
-      </section>
+      {/* Mise en valeur du champion quand le tournoi est terminé */}
+      {champion ? (
+        <section className="relative overflow-hidden rounded-2xl border border-gold-border bg-gradient-to-br from-card via-card to-gold-soft/40 p-6 sm:p-8 chess-grid-subtle animate-reveal">
+          <div className="relative space-y-6">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-4">
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-gold-border bg-gold-soft text-gold">
+                  <CrownIcon className="h-7 w-7" />
+                </span>
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+                    Le Roi du Tournoi
+                  </p>
+                  <h2 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
+                    {champion.displayName}
+                  </h2>
+                  <p className="text-sm text-ink-secondary">
+                    <a
+                      href={`https://lichess.org/@/${encodeURIComponent(champion.lichessUsernameDisplay)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-gold hover:underline"
+                    >
+                      @{champion.lichessUsernameDisplay}
+                    </a>
+                  </p>
+                </div>
+              </div>
 
-      {warning ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          {warning}
-        </p>
+              {finalist ? (
+                <div className="rounded-xl border border-line bg-surface/80 px-5 py-3.5 text-sm space-y-1 sm:text-right">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                    Finale
+                  </p>
+                  <p className="font-semibold text-ink tabular-nums">
+                    {finalScoreLabel ?? "Terminée"}
+                  </p>
+                  <p className="text-xs text-ink-secondary">
+                    Finaliste :{" "}
+                    <Link
+                      href={`/t/${tournament.id}/joueur/${encodeURIComponent(finalist.lichessUsername)}`}
+                      className="text-ink hover:text-gold hover:underline"
+                    >
+                      {finalist.displayName}
+                    </Link>
+                  </p>
+                </div>
+              ) : null}
+            </div>
+
+            {championPath.length > 0 ? (
+              <div className="border-t border-line/80 pt-5 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+                  Parcours du champion
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {championPath.map((step) => (
+                    <div
+                      key={step.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface/70 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-ink truncate">
+                          {step.phaseLabel}
+                        </p>
+                        <p className="text-ink-muted truncate">
+                          vs {step.opponentName}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-semibold text-win tabular-nums">
+                        {step.score}
+                        {step.armageddon ? "*" : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </section>
       ) : null}
 
+      {/* Bandeau de résumé statistique compact (données réelles uniquement) */}
+      <section className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 animate-reveal-delay-1">
+        <div className="tdr-card px-4 py-3.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+            Participants
+          </p>
+          <p className="mt-1 text-xl font-semibold text-ink tabular-nums">
+            {players.length}
+            <span className="text-sm font-normal text-ink-muted">
+              /{tournament.playerCount}
+            </span>
+          </p>
+        </div>
+
+        <div className="tdr-card px-4 py-3.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+            Poules
+          </p>
+          <p className="mt-1 text-xl font-semibold text-ink tabular-nums">
+            {tournament.groupCount}
+          </p>
+        </div>
+
+        <div className="tdr-card px-4 py-3.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+            Qualifiés
+          </p>
+          <p className="mt-1 text-xl font-semibold text-gold tabular-nums">
+            {totalQualifiers}
+          </p>
+        </div>
+
+        <div className="tdr-card px-4 py-3.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+            Matchs terminés
+          </p>
+          <p className="mt-1 text-xl font-semibold text-win tabular-nums">
+            {allMatches.length > 0 ? finishedMatchesCount : "—"}
+          </p>
+        </div>
+
+        <div className="tdr-card px-4 py-3.5 col-span-2 sm:col-span-1">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+            {isFinished ? "Statut" : "Matchs restants"}
+          </p>
+          <p className="mt-1 text-xl font-semibold text-ink tabular-nums">
+            {isFinished
+              ? "Clos"
+              : allMatches.length > 0
+                ? remainingMatchesCount
+                : "—"}
+          </p>
+        </div>
+      </section>
+
+      {/* Bloc d'attente si tournoi complet et planifié dans le futur */}
       {isOpen && isFull && isScheduledFuture && startsAtIso ? (
-        <p className="rounded-md border border-line-strong bg-surface px-4 py-3 text-sm text-ink-secondary">
+        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink">
           Inscriptions complètes ({tournament.playerCount} /{" "}
           {tournament.playerCount}). Le tirage des poules et les matchs
           démarreront automatiquement le{" "}
-          <strong className="text-ink">
+          <strong className="text-gold">
             <LocalDateTime iso={startsAtIso} />
           </strong>
           .
         </p>
       ) : null}
 
+      {/* Arbre des phases finales */}
       {knockoutMatches.length > 0 ? (
         <KnockoutBracket
           matches={knockoutMatches}
@@ -219,25 +439,26 @@ export default async function TournamentPage({
         />
       ) : null}
 
+      {/* Poules & Classements */}
       {groups.length > 0 ? (
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink">
-              Poules &amp; Classements
-            </h2>
-            <span className="text-xs text-ink-muted">
-              Départage : points, confrontation directe, victoires
-            </span>
+        <section className="space-y-5 animate-reveal-delay-2">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="space-y-1">
+              <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+                Poules &amp; Classements
+              </h2>
+              <p className="text-xs text-ink-muted">
+                J : joués · V : victoires · N : nulles · D : défaites · Pts :
+                points (3 / 1 / 0)
+              </p>
+            </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-5 lg:grid-cols-2">
             {groups.map((group) => (
-              <div
-                key={group.id}
-                className="overflow-hidden rounded-lg border border-line bg-surface"
-              >
-                <div className="flex items-center justify-between border-b border-line bg-page px-4 py-2.5">
-                  <h3 className="text-sm font-semibold text-ink">
+              <div key={group.id} className="tdr-card overflow-hidden">
+                <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-3">
+                  <h3 className="font-display text-xl font-semibold text-ink">
                     Poule {group.name}
                   </h3>
                   <span className="text-xs text-ink-muted tabular-nums">
@@ -245,71 +466,84 @@ export default async function TournamentPage({
                   </span>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto tdr-scroll">
                   <table className="w-full text-left text-xs sm:text-sm">
-                    <thead className="border-b border-line bg-page/50 text-xs font-medium text-ink-secondary">
+                    <thead className="border-b border-line bg-muted/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                       <tr>
-                        <th className="px-3 py-2 w-8">#</th>
-                        <th className="px-3 py-2">Joueur</th>
-                        <th className="px-2 py-2 text-center">J</th>
-                        <th className="px-2 py-2 text-center">V</th>
-                        <th className="px-2 py-2 text-center">N</th>
-                        <th className="px-2 py-2 text-center">D</th>
-                        <th className="px-3 py-2 text-right">Pts</th>
+                        <th className="px-3 py-2.5 w-10 text-center">#</th>
+                        <th className="px-3 py-2.5">Joueur</th>
+                        <th className="px-2 py-2.5 text-center">J</th>
+                        <th className="px-2 py-2.5 text-center">V</th>
+                        <th className="px-2 py-2.5 text-center">N</th>
+                        <th className="px-2 py-2.5 text-center">D</th>
+                        <th className="px-3.5 py-2.5 text-right">Pts</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-line">
+                    <tbody className="divide-y divide-line/80">
                       {group.standings.map((row) => {
                         const isQualified = qualifiedIds.has(row.playerId);
                         const isBestThird = bestThirdIds.has(row.playerId);
+                        const username =
+                          playerMap.get(row.playerId)?.lichessUsername ??
+                          row.lichessUsernameDisplay.toLowerCase();
+
                         return (
                           <tr
                             key={row.playerId}
-                            className={isQualified ? "bg-muted/35" : undefined}
+                            className={`transition-colors hover:bg-card-hover/60 ${
+                              isQualified ? "bg-win-soft/45" : ""
+                            }`}
                           >
-                            <td className="px-3 py-2.5 text-ink-muted tabular-nums">
-                              {row.rank}
+                            <td className="px-3 py-3 text-center tabular-nums">
+                              <span
+                                className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                                  row.rank === 1 && group.isComplete
+                                    ? "bg-gold-soft text-gold border border-gold-border"
+                                    : isQualified
+                                      ? "bg-win-soft text-win border border-win-border"
+                                      : "text-ink-muted"
+                                }`}
+                              >
+                                {row.rank}
+                              </span>
                             </td>
-                            <td className="px-3 py-2.5">
-                              <div className="flex items-center gap-2">
+                            <td className="px-3 py-3">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <Link
-                                  href={`/t/${tournament.id}/joueur/${encodeURIComponent(
-                                    playerMap.get(row.playerId)?.lichessUsername ??
-                                      row.lichessUsernameDisplay.toLowerCase()
-                                  )}`}
-                                  className="font-medium text-ink hover:text-accent hover:underline"
+                                  href={`/t/${tournament.id}/joueur/${encodeURIComponent(username)}`}
+                                  className="font-medium text-ink hover:text-gold hover:underline"
                                 >
                                   {row.displayName}
                                 </Link>
                                 {isBestThird ? (
-                                  <span className="rounded border border-line-strong bg-page px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                                  <span className="rounded border border-gold-border bg-gold-soft px-1.5 py-0.5 text-[10px] font-semibold text-gold">
                                     3e Q
                                   </span>
                                 ) : isQualified && group.isComplete ? (
-                                  <span className="rounded border border-accent/30 bg-page px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                                  <span className="rounded border border-win-border bg-win-soft px-1.5 py-0.5 text-[10px] font-semibold text-win">
                                     Q
                                   </span>
                                 ) : null}
                                 {row.needsTiebreakDecision ? (
-                                  <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
+                                  <span className="rounded border border-gold-border bg-gold-soft px-1.5 py-0.5 text-[10px] font-medium text-gold">
                                     Égalité
                                   </span>
                                 ) : null}
                               </div>
                             </td>
-                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                            <td className="px-2 py-3 text-center tabular-nums text-ink-secondary">
                               {row.played}
                             </td>
-                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                            <td className="px-2 py-3 text-center tabular-nums text-win">
                               {row.wins}
                             </td>
-                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                            <td className="px-2 py-3 text-center tabular-nums text-ink-secondary">
                               {row.draws}
                             </td>
-                            <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
+                            <td className="px-2 py-3 text-center tabular-nums text-loss/90">
                               {row.losses}
                             </td>
-                            <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-ink">
+                            <td className="px-3.5 py-3 text-right font-semibold tabular-nums text-ink">
                               {row.points}
                             </td>
                           </tr>
@@ -323,56 +557,56 @@ export default async function TournamentPage({
           </div>
 
           {bestThirds.length > 0 && plan && plan.bestExtraNeeded > 0 ? (
-            <div className="overflow-hidden rounded-lg border border-line bg-surface">
-              <div className="flex items-center justify-between border-b border-line bg-page px-4 py-2.5">
-                <h3 className="text-sm font-semibold text-ink">
-                  Classement des meilleurs troisièmes
+            <div className="tdr-card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-3">
+                <h3 className="font-display text-xl font-semibold text-ink">
+                  Meilleurs troisièmes
                 </h3>
-                <span className="text-xs text-ink-muted tabular-nums">
+                <span className="text-xs text-gold tabular-nums">
                   {plan.bestExtraNeeded} qualifié(s)
                 </span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto tdr-scroll">
                 <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="border-b border-line bg-page/50 text-xs font-medium text-ink-secondary">
+                  <thead className="border-b border-line bg-muted/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     <tr>
-                      <th className="px-3 py-2 w-8">#</th>
-                      <th className="px-3 py-2">Joueur</th>
-                      <th className="px-3 py-2">Poule</th>
-                      <th className="px-2 py-2 text-center">J</th>
-                      <th className="px-2 py-2 text-center">V</th>
-                      <th className="px-3 py-2 text-right">Pts</th>
+                      <th className="px-3 py-2.5 w-10 text-center">#</th>
+                      <th className="px-3 py-2.5">Joueur</th>
+                      <th className="px-3 py-2.5">Poule</th>
+                      <th className="px-2 py-2.5 text-center">J</th>
+                      <th className="px-2 py-2.5 text-center">V</th>
+                      <th className="px-3.5 py-2.5 text-right">Pts</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-line">
+                  <tbody className="divide-y divide-line/80">
                     {bestThirds.map((row, idx) => {
                       const qualified = idx < plan.bestExtraNeeded;
                       return (
                         <tr
                           key={row.playerId}
-                          className={qualified ? "bg-muted/35" : undefined}
+                          className={qualified ? "bg-gold-soft/45" : undefined}
                         >
-                          <td className="px-3 py-2 tabular-nums text-ink-muted">
+                          <td className="px-3 py-2.5 text-center tabular-nums text-ink-muted">
                             {idx + 1}
                           </td>
-                          <td className="px-3 py-2 font-medium text-ink">
+                          <td className="px-3 py-2.5 font-medium text-ink">
                             {row.displayName}{" "}
                             {qualified ? (
-                              <span className="ml-1 rounded border border-line-strong bg-page px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                              <span className="ml-1.5 rounded border border-gold-border bg-gold-soft px-1.5 py-0.5 text-[10px] font-semibold text-gold">
                                 Q
                               </span>
                             ) : null}
                           </td>
-                          <td className="px-3 py-2 text-ink-secondary">
+                          <td className="px-3 py-2.5 text-ink-secondary">
                             {row.groupName ?? "—"}
                           </td>
-                          <td className="px-2 py-2 text-center tabular-nums text-ink-secondary">
+                          <td className="px-2 py-2.5 text-center tabular-nums text-ink-secondary">
                             {row.played}
                           </td>
-                          <td className="px-2 py-2 text-center tabular-nums text-ink-secondary">
+                          <td className="px-2 py-2.5 text-center tabular-nums text-win">
                             {row.wins}
                           </td>
-                          <td className="px-3 py-2 text-right font-semibold tabular-nums text-ink">
+                          <td className="px-3.5 py-2.5 text-right font-semibold tabular-nums text-ink">
                             {row.points}
                           </td>
                         </tr>
@@ -385,9 +619,9 @@ export default async function TournamentPage({
           ) : null}
         </section>
       ) : (
-        <section className="space-y-3">
+        <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink">
+            <h2 className="font-display text-2xl font-semibold text-ink">
               Joueurs inscrits
             </h2>
             <span className="text-xs text-ink-muted tabular-nums">
@@ -396,46 +630,67 @@ export default async function TournamentPage({
           </div>
 
           {players.length === 0 ? (
-            <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
+            <div className="tdr-card p-8 text-center text-sm text-ink-secondary">
               Aucun joueur inscrit pour le moment.
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-line bg-page text-xs font-medium text-ink-secondary">
-                  <tr>
-                    <th className="px-4 py-2.5 w-14">#</th>
-                    <th className="px-4 py-2.5">Joueur</th>
-                    <th className="px-4 py-2.5">Compte Lichess</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {players.map((player, index) => (
-                    <tr key={player.id}>
-                      <td className="px-4 py-2.5 text-ink-muted tabular-nums">
-                        {index + 1}
-                      </td>
-                      <td className="px-4 py-2.5 font-medium text-ink">
-                        {player.displayName}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <a
-                          href={`https://lichess.org/@/${encodeURIComponent(player.lichessUsernameDisplay)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-accent hover:underline"
-                        >
-                          {player.lichessUsernameDisplay}
-                        </a>
-                      </td>
+            <div className="tdr-card overflow-hidden">
+              <div className="overflow-x-auto tdr-scroll">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-line bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <tr>
+                      <th className="px-4 py-3 w-14">#</th>
+                      <th className="px-4 py-3">Joueur</th>
+                      <th className="px-4 py-3">Compte Lichess</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-line/80">
+                    {players.map((player, index) => (
+                      <tr
+                        key={player.id}
+                        className="hover:bg-card-hover/50 transition-colors"
+                      >
+                        <td className="px-4 py-3 text-ink-muted tabular-nums">
+                          {index + 1}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-ink">
+                          {player.displayName}
+                        </td>
+                        <td className="px-4 py-3">
+                          <a
+                            href={`https://lichess.org/@/${encodeURIComponent(player.lichessUsernameDisplay)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-gold hover:underline"
+                          >
+                            @{player.lichessUsernameDisplay}
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </section>
       )}
+
+      {/* Bloc des règles (repliable) */}
+      <RulesAccordion
+        clockLabel={formatClock(
+          tournament.clockLimitSeconds,
+          tournament.clockIncrementSeconds
+        )}
+        armageddonLabel={formatClock(
+          tournament.armageddonLimitSeconds,
+          tournament.armageddonIncrementSeconds
+        )}
+        rated={tournament.rated}
+        roundWindowHours={tournament.roundWindowHours}
+        bracketSummary={bracketSummary}
+        groupBalanceWarning={warning}
+      />
     </div>
   );
 }

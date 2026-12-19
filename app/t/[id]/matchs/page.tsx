@@ -4,27 +4,30 @@ import { z } from "zod";
 import { isDatabaseConfigured } from "@/db";
 import { PHASE_LABELS } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
-import { TOURNAMENT_STATUS_LABELS } from "@/lib/tournament-rules";
 import { AutoSync } from "@/components/AutoSync";
+import { CrownIcon, ExternalLinkIcon } from "@/components/ChessIcons";
+import {
+  GameStatusBadge,
+  TournamentStatusBadge,
+} from "@/components/StatusBadge";
 
 export const dynamic = "force-dynamic";
 
 const uuidSchema = z.string().uuid();
 
-const GAME_STATUS_LABELS: Record<string, string> = {
-  a_creer: "Non ouvert",
-  creee: "À jouer",
-  en_cours: "En cours",
-  terminee: "Terminé",
-  annulee: "Annulé",
-  expiree: "Expiré",
-};
-
-function formatGroupResult(result: "white" | "black" | "draw" | null): string {
-  if (result === "white") return "1 – 0 (3 – 0 pts)";
-  if (result === "black") return "0 – 1 (0 – 3 pts)";
-  if (result === "draw") return "½ – ½ (1 – 1 pt)";
-  return "—";
+function formatGroupResultScore(
+  result: "white" | "black" | "draw" | null
+): { white: string; black: string; label: string } {
+  if (result === "white") {
+    return { white: "1", black: "0", label: "Victoire Blancs · 3 – 0 pts" };
+  }
+  if (result === "black") {
+    return { white: "0", black: "1", label: "Victoire Noirs · 0 – 3 pts" };
+  }
+  if (result === "draw") {
+    return { white: "½", black: "½", label: "Match nul · 1 – 1 pt" };
+  }
+  return { white: "—", black: "—", label: "" };
 }
 
 function formatKnockoutResult(
@@ -37,6 +40,12 @@ function formatKnockoutResult(
     return isArmageddon ? "½ – ½ (Noirs vainqueurs)" : "½ – ½";
   }
   return "—";
+}
+
+function formatSeriesScore(score: number): string {
+  return Number.isInteger(score)
+    ? String(score)
+    : score.toFixed(1).replace(".", ",");
 }
 
 export default async function TournamentMatchesPage({
@@ -73,77 +82,133 @@ export default async function TournamentMatchesPage({
     <div className="space-y-8">
       <AutoSync tournamentId={tournament.id} enabled={syncEnabled} />
 
-      <section className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-            {TOURNAMENT_STATUS_LABELS[tournament.status] ?? tournament.status}
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+      {/* En-tête */}
+      <section className="flex flex-col gap-5 border-b border-line pb-6 lg:flex-row lg:items-end lg:justify-between animate-reveal">
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <TournamentStatusBadge status={tournament.status} />
+          </div>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
             Matchs — {tournament.name}
           </h1>
+          <p className="text-sm text-ink-secondary">
+            Liens officiels Lichess, statuts et résultats synchronisés
+            automatiquement.
+          </p>
         </div>
 
-        <nav className="flex flex-wrap items-center gap-2 text-sm">
+        <nav
+          aria-label="Navigation du tournoi"
+          className="flex flex-wrap items-center gap-2 text-sm"
+        >
           {tournament.status === "termine" ? (
             <Link
               href={`/t/${tournament.id}`}
-              className="rounded-md border border-[#c59b27]/50 bg-page px-3 py-1.5 font-medium text-[#9b7a1a] hover:bg-muted transition-colors"
+              className="tdr-btn-secondary border-gold-border bg-gold-soft px-3.5 py-2 text-gold hover:bg-gold/20"
             >
-              Le Roi du Mois
+              <CrownIcon className="h-4 w-4" />
+              <span>Le Roi du Mois</span>
             </Link>
           ) : null}
-          <Link
-            href={
-              tournament.status === "termine"
-                ? `/t/${tournament.id}?details=1`
-                : `/t/${tournament.id}`
-            }
-            className="rounded-md border border-line bg-surface px-3 py-1.5 text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
-          >
-            Classements &amp; Arbre
-          </Link>
-          <span className="rounded-md border border-accent bg-accent px-3 py-1.5 font-medium text-white">
-            Matchs
-          </span>
+
+          <div className="inline-flex rounded-lg border border-line bg-surface p-1">
+            <Link
+              href={
+                tournament.status === "termine"
+                  ? `/t/${tournament.id}?details=1`
+                  : `/t/${tournament.id}`
+              }
+              className="rounded-md px-3 py-1.5 text-ink-secondary hover:text-ink transition-colors"
+            >
+              Vue d&apos;ensemble
+            </Link>
+            <span className="rounded-md bg-card px-3 py-1.5 font-medium text-gold border border-gold-border/60">
+              Matchs
+            </span>
+          </div>
         </nav>
       </section>
 
+      {/* Séries de phase finale */}
       {knockoutMatches.length > 0 ? (
-        <section className="space-y-4">
-          <h2 className="text-base font-semibold text-ink">Phase finale</h2>
+        <section className="space-y-5 animate-reveal-delay-1">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+              Phase finale
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Séries de 3 parties (1 / 0,5 / 0) avec Armageddon en cas
+              d&apos;égalité.
+            </p>
+          </div>
+
           <div className="grid gap-4 md:grid-cols-2">
             {knockoutMatches.map((match) => {
               const pA = match.playerAId ? playerMap.get(match.playerAId) : null;
               const pB = match.playerBId ? playerMap.get(match.playerBId) : null;
               const winner = match.winnerId ? playerMap.get(match.winnerId) : null;
+              const isFinal = match.phase === "finale";
 
               return (
                 <article
                   key={match.id}
-                  className="rounded-lg border border-line bg-surface overflow-hidden"
+                  className={`tdr-card overflow-hidden ${
+                    isFinal ? "border-gold-border" : ""
+                  }`}
                 >
-                  <div className="flex items-center justify-between border-b border-line bg-page px-4 py-2.5">
-                    <span className="text-xs font-semibold text-ink">
+                  <div
+                    className={`flex items-center justify-between border-b border-line px-4 py-3 ${
+                      isFinal ? "bg-gold-soft/40" : "bg-surface"
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider ${
+                        isFinal ? "text-gold" : "text-ink-secondary"
+                      }`}
+                    >
+                      {isFinal ? <CrownIcon className="h-3.5 w-3.5" /> : null}
                       {PHASE_LABELS[match.phase] ?? match.phase}
                     </span>
-                    <span className="text-xs text-ink-secondary tabular-nums">
+                    <span className="text-xs font-medium text-ink tabular-nums">
                       {match.series
-                        ? `Série : ${match.series.scoreA} – ${match.series.scoreB}`
+                        ? `Série : ${formatSeriesScore(match.series.scoreA)} – ${formatSeriesScore(match.series.scoreB)}`
                         : "En attente"}
                     </span>
                   </div>
 
-                  <div className="p-4 space-y-3">
-                    <div className="flex items-center justify-between text-sm font-semibold text-ink">
-                      <span>{pA?.displayName ?? "À déterminer"}</span>
-                      <span className="text-xs font-normal text-ink-muted">vs</span>
-                      <span>{pB?.displayName ?? "À déterminer"}</span>
+                  <div className="p-4 space-y-4">
+                    <div className="flex items-center justify-between gap-3 text-base font-semibold">
+                      <span
+                        className={`truncate ${
+                          winner && pA && winner.id === pA.id
+                            ? "text-win"
+                            : winner && pA
+                              ? "text-ink-muted"
+                              : "text-ink"
+                        }`}
+                      >
+                        {pA?.displayName ?? "À déterminer"}
+                      </span>
+                      <span className="shrink-0 text-xs font-normal uppercase tracking-widest text-ink-muted">
+                        vs
+                      </span>
+                      <span
+                        className={`truncate text-right ${
+                          winner && pB && winner.id === pB.id
+                            ? "text-win"
+                            : winner && pB
+                              ? "text-ink-muted"
+                              : "text-ink"
+                        }`}
+                      >
+                        {pB?.displayName ?? "À déterminer"}
+                      </span>
                     </div>
 
                     {winner ? (
                       <p className="text-xs text-ink-secondary">
-                        Vainqueur :{" "}
-                        <strong className="text-ink">{winner.displayName}</strong>
+                        Qualifié :{" "}
+                        <strong className="text-gold">{winner.displayName}</strong>
                       </p>
                     ) : null}
 
@@ -152,26 +217,30 @@ export default async function TournamentMatchesPage({
                         Aucune partie créée pour le moment.
                       </p>
                     ) : (
-                      <ul className="divide-y divide-line rounded border border-line text-xs">
+                      <ul className="divide-y divide-line/80 rounded-lg border border-line bg-surface/60 text-xs">
                         {match.games.map((game) => {
                           const w = playerMap.get(game.whitePlayerId);
                           const b = playerMap.get(game.blackPlayerId);
                           return (
                             <li
                               key={game.id}
-                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                              className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5"
                             >
                               <div className="space-y-0.5">
-                                <p className="font-medium text-ink">
-                                  {game.isArmageddon
-                                    ? "Armageddon"
-                                    : `Partie ${game.gameNumber}`}
-                                </p>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-semibold text-ink">
+                                    {game.isArmageddon
+                                      ? "Armageddon"
+                                      : `Partie ${game.gameNumber}`}
+                                  </span>
+                                  <GameStatusBadge status={game.status} />
+                                </div>
                                 <p className="text-ink-secondary">
                                   Blancs : {w?.displayName ?? "?"} · Noirs :{" "}
                                   {b?.displayName ?? "?"}
                                 </p>
                               </div>
+
                               {game.status === "terminee" ? (
                                 <span className="font-semibold text-ink tabular-nums">
                                   {formatKnockoutResult(
@@ -186,15 +255,12 @@ export default async function TournamentMatchesPage({
                                   href={game.lichessUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center rounded bg-accent px-2.5 py-1 font-medium text-white hover:bg-accent-hover transition-colors"
+                                  className="tdr-btn-primary px-3 py-1.5 text-xs"
                                 >
-                                  Rejoindre Lichess
+                                  <span>Jouer sur Lichess</span>
+                                  <ExternalLinkIcon className="h-3 w-3" />
                                 </a>
-                              ) : (
-                                <span className="text-ink-muted">
-                                  {GAME_STATUS_LABELS[game.status] ?? game.status}
-                                </span>
-                              )}
+                              ) : null}
                             </li>
                           );
                         })}
@@ -208,25 +274,33 @@ export default async function TournamentMatchesPage({
         </section>
       ) : null}
 
+      {/* Matchs de poules */}
       {roundNumbers.length > 0 ? (
-        <section className="space-y-6">
+        <section className="space-y-8 animate-reveal-delay-2">
           {roundNumbers.map((roundNum) => {
             const roundItems = groupMatches.filter((m) => m.round === roundNum);
-            const isCurrent = roundNum === tournament.currentGroupRound;
+            const isCurrent =
+              tournament.status === "poules" &&
+              roundNum === tournament.currentGroupRound;
+
             return (
-              <div key={roundNum} className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-ink">
-                    Phase des poules — Match n°{roundNum}
+              <div key={roundNum} className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                  <h2 className="font-display text-2xl font-semibold text-ink">
+                    Phase des poules — Journée {roundNum}
                   </h2>
                   {isCurrent ? (
-                    <span className="rounded border border-accent bg-page px-2 py-0.5 text-xs font-medium text-accent">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-win-border bg-win-soft px-2.5 py-0.5 text-xs font-medium text-win">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-win"
+                        aria-hidden="true"
+                      />
                       Journée en cours
                     </span>
                   ) : null}
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2">
                   {roundItems.map((match) => {
                     const game = match.games[0];
                     const white = game
@@ -242,58 +316,119 @@ export default async function TournamentMatchesPage({
                     const gName = match.groupId
                       ? groupNameById.get(match.groupId)
                       : null;
+                    const isFinished = game?.status === "terminee";
+                    const scores = isFinished
+                      ? formatGroupResultScore(game?.result ?? null)
+                      : null;
+                    const whiteWon = isFinished && game?.result === "white";
+                    const blackWon = isFinished && game?.result === "black";
 
                     return (
                       <article
                         key={match.id}
-                        className="rounded-lg border border-line bg-surface p-4 space-y-3"
+                        className="tdr-card overflow-hidden flex flex-col justify-between"
                       >
-                        <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                        <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2.5 text-xs">
                           <span className="font-medium text-ink-secondary">
-                            Phase des poules - Match n°{roundNum}
+                            Match n°{roundNum}
                             {gName ? ` · Poule ${gName}` : ""}
                           </span>
-                          <span>
-                            {game
-                              ? GAME_STATUS_LABELS[game.status] ?? game.status
-                              : "À jouer"}
-                          </span>
+                          <GameStatusBadge status={game?.status ?? "a_creer"} />
                         </div>
 
-                        <div className="space-y-1 text-sm">
-                          <p className="text-ink">
-                            <span className="text-xs text-ink-muted mr-2">
-                              Blancs
-                            </span>
-                            <strong className="font-medium">
-                              {white?.displayName ?? "?"}
-                            </strong>{" "}
-                            {white ? (
-                              <span className="text-xs text-ink-muted">
-                                ({white.lichessUsernameDisplay})
+                        <div className="divide-y divide-line/70 px-4">
+                          {/* Blancs */}
+                          <div className="flex items-center justify-between gap-3 py-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                aria-hidden="true"
+                                className="h-3 w-3 shrink-0 rounded-[2px] border border-line-strong bg-[#f4f1e9]"
+                                title="Pièces blanches"
+                              />
+                              <div className="min-w-0">
+                                <p
+                                  className={`truncate text-sm font-medium ${
+                                    whiteWon
+                                      ? "text-win"
+                                      : blackWon
+                                        ? "text-ink-muted"
+                                        : "text-ink"
+                                  }`}
+                                >
+                                  {white?.displayName ?? "?"}
+                                </p>
+                                <p className="text-[11px] text-ink-muted">
+                                  Blancs
+                                  {white
+                                    ? ` · @${white.lichessUsernameDisplay}`
+                                    : ""}
+                                </p>
+                              </div>
+                            </div>
+                            {scores ? (
+                              <span
+                                className={`shrink-0 text-sm font-semibold tabular-nums ${
+                                  whiteWon
+                                    ? "text-win"
+                                    : blackWon
+                                      ? "text-loss"
+                                      : "text-ink-secondary"
+                                }`}
+                              >
+                                {scores.white}
                               </span>
                             ) : null}
-                          </p>
-                          <p className="text-ink">
-                            <span className="text-xs text-ink-muted mr-2">
-                              Noirs
-                            </span>
-                            <strong className="font-medium">
-                              {black?.displayName ?? "?"}
-                            </strong>{" "}
-                            {black ? (
-                              <span className="text-xs text-ink-muted">
-                                ({black.lichessUsernameDisplay})
+                          </div>
+
+                          {/* Noirs */}
+                          <div className="flex items-center justify-between gap-3 py-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                aria-hidden="true"
+                                className="h-3 w-3 shrink-0 rounded-[2px] border border-ink-muted bg-[#101318]"
+                                title="Pièces noires"
+                              />
+                              <div className="min-w-0">
+                                <p
+                                  className={`truncate text-sm font-medium ${
+                                    blackWon
+                                      ? "text-win"
+                                      : whiteWon
+                                        ? "text-ink-muted"
+                                        : "text-ink"
+                                  }`}
+                                >
+                                  {black?.displayName ?? "?"}
+                                </p>
+                                <p className="text-[11px] text-ink-muted">
+                                  Noirs
+                                  {black
+                                    ? ` · @${black.lichessUsernameDisplay}`
+                                    : ""}
+                                </p>
+                              </div>
+                            </div>
+                            {scores ? (
+                              <span
+                                className={`shrink-0 text-sm font-semibold tabular-nums ${
+                                  blackWon
+                                    ? "text-win"
+                                    : whiteWon
+                                      ? "text-loss"
+                                      : "text-ink-secondary"
+                                }`}
+                              >
+                                {scores.black}
                               </span>
                             ) : null}
-                          </p>
+                          </div>
                         </div>
 
-                        <div className="pt-1">
-                          {game?.status === "terminee" ? (
-                            <p className="inline-flex rounded border border-line bg-page px-3 py-1.5 text-xs font-semibold text-ink tabular-nums">
-                              {formatGroupResult(game.result)}
-                            </p>
+                        <div className="flex items-center justify-between gap-3 border-t border-line bg-surface/60 px-4 py-3">
+                          {isFinished && scores ? (
+                            <span className="text-xs font-medium text-ink-secondary tabular-nums">
+                              {scores.label}
+                            </span>
                           ) : game?.lichessUrl &&
                             (game.status === "creee" ||
                               game.status === "en_cours") ? (
@@ -301,9 +436,10 @@ export default async function TournamentMatchesPage({
                               href={game.lichessUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-hover transition-colors"
+                              className="tdr-btn-primary w-full px-3.5 py-2 text-xs sm:w-auto"
                             >
-                              Jouer sur Lichess
+                              <span>Jouer sur Lichess</span>
+                              <ExternalLinkIcon className="h-3.5 w-3.5" />
                             </a>
                           ) : (
                             <span className="text-xs text-ink-muted">
@@ -320,10 +456,10 @@ export default async function TournamentMatchesPage({
           })}
         </section>
       ) : knockoutMatches.length === 0 ? (
-        <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
+        <div className="tdr-card p-8 text-center text-sm text-ink-secondary">
           Aucun match programmé pour le moment. Les liens Lichess apparaîtront
-          dès l&apos;ouverture de la première journée par l&apos;organisateur.
-        </section>
+          dès l&apos;ouverture de la première journée.
+        </div>
       ) : null}
     </div>
   );

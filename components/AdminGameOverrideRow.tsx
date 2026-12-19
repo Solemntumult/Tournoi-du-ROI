@@ -56,7 +56,7 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
   return (
     <form
       onSubmit={handleSave}
-      className="flex flex-col gap-3 px-4 py-3 text-xs sm:text-sm border-b border-line last:border-b-0"
+      className="flex flex-col gap-3 px-4 py-3.5 text-xs sm:text-sm border-b border-line last:border-b-0"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -65,7 +65,7 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
             {row.whiteName} (B) vs {row.blackName} (N)
           </span>
         </div>
-        <span className="rounded border border-line bg-page px-2 py-0.5 text-[11px] text-ink-secondary">
+        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] text-ink-secondary">
           {row.currentResult
             ? `Actuel : ${row.currentResult === "white" ? "Blancs" : row.currentResult === "black" ? "Noirs" : "Nulle"}`
             : `Statut : ${row.currentStatus}`}
@@ -76,7 +76,7 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
         <select
           value={result}
           onChange={(e) => setResult(e.target.value as "white" | "black" | "draw")}
-          className="rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+          className="tdr-input sm:w-auto py-1.5 px-2.5 text-xs"
         >
           <option value="white">Victoire Blancs ({row.whiteName})</option>
           <option value="black">Victoire Noirs ({row.blackName})</option>
@@ -95,24 +95,20 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
           placeholder="Motif obligatoire (ex. forfait, décision arbitrale...)"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          className="flex-1 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+          className="tdr-input flex-1 py-1.5 px-2.5 text-xs"
         />
 
         <button
           type="submit"
           disabled={saving}
-          className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+          className="tdr-btn-primary px-3.5 py-1.5 text-xs"
         >
           {saving ? "Enregistrement..." : "Corriger"}
         </button>
       </div>
 
       {message ? (
-        <p
-          className={
-            message.kind === "ok" ? "text-xs text-emerald-800" : "text-xs text-red-800"
-          }
-        >
+        <p className={message.kind === "ok" ? "text-xs text-win" : "text-xs text-loss"}>
           {message.text}
         </p>
       ) : null}

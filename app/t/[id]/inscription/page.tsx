@@ -52,50 +52,50 @@ export default async function RegistrationPage({
   const isScheduledFuture = isScheduledInFuture(tournament.startsAt);
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <div className="space-y-2 border-b border-line pb-5">
+    <div className="mx-auto max-w-lg space-y-6 animate-reveal">
+      <div className="space-y-2.5 border-b border-line pb-5">
         <Link
           href={`/t/${tournament.id}`}
-          className="text-xs font-medium text-ink-secondary hover:text-ink"
+          className="text-xs font-medium text-ink-secondary hover:text-gold transition-colors"
         >
           ← Retour au tournoi
         </Link>
-        <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
           Inscription
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
           {tournament.name}
         </h1>
         <p className="text-sm text-ink-secondary tabular-nums">
           {registeredCount} / {tournament.playerCount} inscrits
         </p>
         {startsAtIso && isOpen ? (
-          <p className="text-sm font-medium text-ink">
+          <p className="text-sm font-medium text-gold">
             Début prévu : <LocalDateTime iso={startsAtIso} />
           </p>
         ) : null}
       </div>
 
       {!isOpen ? (
-        <section className="rounded-lg border border-line bg-surface p-6 space-y-3 text-sm text-ink-secondary">
+        <section className="tdr-card p-6 space-y-4 text-sm text-ink-secondary">
           <p>Les inscriptions pour ce tournoi sont fermées.</p>
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-3">
             <Link
               href={`/t/${tournament.id}`}
-              className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+              className="tdr-btn-primary px-4 py-2 text-sm"
             >
               Voir les poules et le classement
             </Link>
             <Link
               href={`/t/${tournament.id}/matchs`}
-              className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+              className="tdr-btn-secondary px-4 py-2 text-sm"
             >
               Voir les matchs
             </Link>
           </div>
         </section>
       ) : isFull ? (
-        <section className="rounded-lg border border-line bg-surface p-6 space-y-3 text-sm text-ink-secondary">
+        <section className="tdr-card border-gold-border bg-gold-soft/40 p-6 space-y-4 text-sm text-ink">
           {!isScheduledFuture ? (
             <AutoSync tournamentId={tournament.id} enabled={true} />
           ) : null}
@@ -104,7 +104,7 @@ export default async function RegistrationPage({
               Ce tournoi est complet ({tournament.playerCount} joueurs
               inscrits). Le tirage des poules et les matchs démarreront
               automatiquement le{" "}
-              <strong className="text-ink">
+              <strong className="text-gold">
                 <LocalDateTime iso={startsAtIso} />
               </strong>
               .
@@ -118,7 +118,7 @@ export default async function RegistrationPage({
           )}
           <Link
             href={`/t/${tournament.id}`}
-            className="inline-flex font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+            className="tdr-btn-primary w-fit px-4 py-2 text-sm"
           >
             Ouvrir la page du tournoi
           </Link>

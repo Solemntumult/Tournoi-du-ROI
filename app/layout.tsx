@@ -1,11 +1,18 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
-import Link from "next/link";
+import { Cormorant_Garamond, Inter } from "next/font/google";
 import "./globals.css";
+import { SiteHeader } from "@/components/SiteHeader";
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-cormorant",
   display: "swap",
 });
 
@@ -21,40 +28,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr" className={inter.variable}>
+    <html lang="fr" className={`${inter.variable} ${cormorant.variable}`}>
       <body className="min-h-screen font-sans bg-page text-ink flex flex-col">
-        <header className="border-b border-line bg-surface">
-          <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
-            <Link
-              href="/"
-              className="text-lg font-semibold tracking-tight text-ink hover:text-accent transition-colors"
-            >
-              Tournoi du Roi
-            </Link>
-            <nav className="flex items-center gap-5 text-sm">
-              <Link
-                href="/"
-                className="text-ink-secondary hover:text-ink transition-colors"
-              >
-                Tournois
-              </Link>
-              <Link
-                href="/admin"
-                className="text-ink-secondary hover:text-ink transition-colors"
-              >
-                Administration
-              </Link>
-            </nav>
-          </div>
-        </header>
+        <SiteHeader />
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
           {children}
         </main>
 
-        <footer className="border-t border-line bg-surface">
-          <div className="mx-auto flex max-w-5xl flex-col gap-1 px-4 py-5 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <span>Club d&apos;échecs d&apos;Epac</span>
+        <footer className="border-t border-line bg-surface/60">
+          <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+            <span className="font-medium text-ink-secondary">
+              Club d&apos;échecs d&apos;Epac
+            </span>
             <span>Année 2026-2027</span>
           </div>
         </footer>

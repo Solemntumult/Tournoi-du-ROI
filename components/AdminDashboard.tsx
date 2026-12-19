@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  TOURNAMENT_STATUS_LABELS,
   computeBracketPlan,
   formatBracketSummary,
   formatClock,
   getGroupBalanceWarning,
 } from "@/lib/tournament-rules";
 import { LocalDateTime } from "@/components/LocalDateTime";
+import { TournamentStatusBadge } from "@/components/StatusBadge";
 
 export interface AdminTournamentSummary {
   id: string;
@@ -371,10 +371,13 @@ export function AdminDashboard({
   }
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-10 animate-reveal">
       <section className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+            Espace organisateur
+          </p>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
             Administration
           </h1>
           <p className="text-sm text-ink-secondary">
@@ -384,15 +387,15 @@ export function AdminDashboard({
         <button
           type="button"
           onClick={handleLogout}
-          className="w-fit rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
+          className="tdr-btn-secondary w-fit px-3.5 py-1.5 text-sm"
         >
           Déconnexion
         </button>
       </section>
 
-      <section className="rounded-lg border border-line bg-surface p-6 space-y-5">
+      <section className="tdr-card p-6 space-y-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-ink">
+          <h2 className="font-display text-2xl font-semibold text-ink">
             Créer un nouveau tournoi
           </h2>
           <p className="text-xs text-ink-secondary">
@@ -419,7 +422,7 @@ export function AdminDashboard({
               placeholder="Tournoi du Roi"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="w-full rounded-md border border-line-strong bg-surface px-4 py-3 text-xl font-semibold tracking-tight text-ink placeholder:text-ink-muted/70 outline-none focus:border-accent sm:text-2xl"
+              className="tdr-input px-4 py-3 font-display text-2xl font-semibold sm:text-3xl"
             />
           </div>
 
@@ -442,7 +445,7 @@ export function AdminDashboard({
                 onChange={(event) =>
                   setPlayerCount(Number.parseInt(event.target.value, 10) || 0)
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
 
@@ -464,7 +467,7 @@ export function AdminDashboard({
                 onChange={(event) =>
                   setGroupCount(Number.parseInt(event.target.value, 10) || 0)
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
 
@@ -488,7 +491,7 @@ export function AdminDashboard({
                     Number.parseInt(event.target.value, 10) || 0
                   )
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
           </div>
@@ -511,7 +514,7 @@ export function AdminDashboard({
                 onChange={(event) =>
                   setClockMinutes(Number.parseInt(event.target.value, 10) || 0)
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
 
@@ -534,7 +537,7 @@ export function AdminDashboard({
                     Number.parseInt(event.target.value, 10) || 0
                   )
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
 
@@ -557,7 +560,7 @@ export function AdminDashboard({
                     Number.parseInt(event.target.value, 10) || 0
                   )
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
 
@@ -580,7 +583,7 @@ export function AdminDashboard({
                     Number.parseInt(event.target.value, 10) || 0
                   )
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
 
@@ -603,7 +606,7 @@ export function AdminDashboard({
                     Number.parseInt(event.target.value, 10) || 0
                   )
                 }
-                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums outline-none focus:border-accent"
+                className="tdr-input tabular-nums"
               />
             </div>
           </div>
@@ -620,7 +623,7 @@ export function AdminDashboard({
               type="datetime-local"
               value={startsAtLocal}
               onChange={(event) => setStartsAtLocal(event.target.value)}
-              className="w-full max-w-xs rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+              className="tdr-input max-w-xs"
             />
             <p className="text-xs text-ink-muted">
               Si renseignée, les inscriptions ouvrent tout de suite et le
@@ -629,41 +632,41 @@ export function AdminDashboard({
             </p>
           </div>
 
-          <label className="flex items-center gap-2 text-sm text-ink-secondary">
+          <label className="flex items-center gap-2.5 text-sm text-ink-secondary cursor-pointer">
             <input
               type="checkbox"
               checked={rated}
               onChange={(event) => setRated(event.target.checked)}
-              className="h-4 w-4 rounded border-line-strong accent-accent"
+              className="h-4 w-4 rounded border-line-strong bg-surface accent-gold"
             />
             Parties classées sur Lichess (décoché par défaut : amicales)
           </label>
 
-          <div className="rounded-md border border-line bg-page px-3.5 py-2.5 text-xs text-ink-secondary tabular-nums space-y-1">
-            <p className={bracketPlan?.valid ? "text-ink" : "text-red-800"}>
+          <div className="rounded-lg border border-line bg-surface px-4 py-3 text-xs text-ink-secondary tabular-nums space-y-1">
+            <p className={bracketPlan?.valid ? "text-ink" : "text-loss"}>
               Phase finale : {bracketSummary}
             </p>
             {balanceWarning ? (
-              <p className="text-amber-800">{balanceWarning}</p>
+              <p className="text-gold">{balanceWarning}</p>
             ) : null}
           </div>
 
           {error ? (
-            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <p className="rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss">
               {error}
             </p>
           ) : null}
 
           {success ? (
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900 space-y-1">
-              <p className="font-medium">{success.message}</p>
+            <div className="rounded-md border border-win-border bg-win-soft px-4 py-3 text-sm text-ink space-y-1">
+              <p className="font-medium text-win">{success.message}</p>
               {success.warning ? (
-                <p className="text-xs text-amber-800">{success.warning}</p>
+                <p className="text-xs text-gold">{success.warning}</p>
               ) : null}
               <p className="text-xs">
                 <Link
                   href={`/t/${success.id}`}
-                  className="font-medium underline underline-offset-4"
+                  className="font-medium text-gold underline underline-offset-4"
                 >
                   Ouvrir la page du tournoi
                 </Link>
@@ -674,29 +677,31 @@ export function AdminDashboard({
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60 transition-colors"
+            className="tdr-btn-primary px-5 py-2.5 text-sm"
           >
             {submitting ? "Création..." : "Créer le tournoi"}
           </button>
         </form>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-base font-semibold text-ink">Tournois existants</h2>
+      <section className="space-y-4">
+        <h2 className="font-display text-2xl font-semibold text-ink">
+          Tournois existants
+        </h2>
 
         {actionMessage ? (
           <p
             className={
               actionMessage.kind === "ok"
-                ? "rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
-                : "rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+                ? "rounded-md border border-win-border bg-win-soft px-3.5 py-2.5 text-sm text-win"
+                : "rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss"
             }
           >
             {actionMessage.text}{" "}
             {actionMessage.id ? (
               <Link
                 href={`/t/${actionMessage.id}`}
-                className="font-medium underline underline-offset-4"
+                className="font-medium text-gold underline underline-offset-4"
               >
                 Ouvrir le tournoi
               </Link>
@@ -705,11 +710,11 @@ export function AdminDashboard({
         ) : null}
 
         {tournaments.length === 0 ? (
-          <p className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">
+          <p className="tdr-card p-6 text-sm text-ink-secondary">
             Aucun tournoi créé pour le moment.
           </p>
         ) : (
-          <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+          <div className="divide-y divide-line tdr-card overflow-hidden">
             {tournaments.map((tournament) => {
               const canDraw =
                 tournament.status === "inscriptions" &&
@@ -729,12 +734,12 @@ export function AdminDashboard({
               return (
                 <div
                   key={tournament.id}
-                  className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between"
+                  className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between hover:bg-card-hover/40 transition-colors"
                 >
                   <div className="space-y-1">
                     <Link
                       href={`/t/${tournament.id}`}
-                      className="text-sm font-semibold text-ink hover:text-accent hover:underline"
+                      className="font-display text-xl font-semibold text-ink hover:text-gold hover:underline"
                     >
                       {tournament.name}
                     </Link>
@@ -761,16 +766,13 @@ export function AdminDashboard({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center rounded border border-line bg-page px-2.5 py-1 text-xs font-medium text-ink-secondary">
-                      {TOURNAMENT_STATUS_LABELS[tournament.status] ??
-                        tournament.status}
-                    </span>
+                    <TournamentStatusBadge status={tournament.status} compact />
 
                     {tournament.status === "inscriptions" ? (
                       <>
                         <Link
                           href={`/t/${tournament.id}/inscription`}
-                          className="text-xs font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+                          className="text-xs font-medium text-gold underline underline-offset-4 hover:text-gold-hover px-1"
                         >
                           Lien inscription
                         </Link>
@@ -780,7 +782,7 @@ export function AdminDashboard({
                             !canDraw || busyKey === `draw:${tournament.id}`
                           }
                           onClick={() => handleDraw(tournament)}
-                          className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+                          className="tdr-btn-primary px-3 py-1.5 text-xs"
                         >
                           {busyKey === `draw:${tournament.id}`
                             ? "Tirage..."
@@ -794,7 +796,7 @@ export function AdminDashboard({
                         type="button"
                         disabled={busyKey === `round:${tournament.id}`}
                         onClick={() => handleOpenRound(tournament)}
-                        className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+                        className="tdr-btn-primary px-3 py-1.5 text-xs"
                       >
                         {busyKey === `round:${tournament.id}`
                           ? "Création défis..."
@@ -807,7 +809,7 @@ export function AdminDashboard({
                         type="button"
                         disabled={busyKey === `ko:${tournament.id}`}
                         onClick={() => handleStartKnockout(tournament)}
-                        className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50 transition-colors"
+                        className="tdr-btn-primary px-3 py-1.5 text-xs"
                       >
                         {busyKey === `ko:${tournament.id}`
                           ? "Lancement..."
@@ -820,7 +822,7 @@ export function AdminDashboard({
                         type="button"
                         disabled={busyKey === `sync:${tournament.id}`}
                         onClick={() => handleSync(tournament)}
-                        className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-muted hover:text-ink disabled:opacity-50 transition-colors"
+                        className="tdr-btn-secondary px-3 py-1.5 text-xs"
                       >
                         {busyKey === `sync:${tournament.id}`
                           ? "Synchro..."
@@ -830,7 +832,7 @@ export function AdminDashboard({
 
                     <Link
                       href={`/admin/tournois/${tournament.id}`}
-                      className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-muted hover:text-ink transition-colors"
+                      className="tdr-btn-secondary px-3 py-1.5 text-xs"
                     >
                       Audit / Corriger
                     </Link>
@@ -839,7 +841,7 @@ export function AdminDashboard({
                       type="button"
                       disabled={busyKey === `delete:${tournament.id}`}
                       onClick={() => handleDelete(tournament)}
-                      className="rounded-md border border-red-200 bg-surface px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                      className="inline-flex items-center justify-center rounded-md border border-loss-border bg-surface px-3 py-1.5 text-xs font-medium text-loss hover:bg-loss-soft disabled:opacity-50 transition-colors"
                     >
                       {busyKey === `delete:${tournament.id}`
                         ? "Suppression..."

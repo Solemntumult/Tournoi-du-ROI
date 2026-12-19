@@ -40,9 +40,12 @@ export function AdminLoginForm({ configured }: { configured: boolean }) {
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-6">
+    <div className="mx-auto max-w-md space-y-6 animate-reveal">
       <section className="space-y-2 border-b border-line pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+          Espace organisateur
+        </p>
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
           Administration
         </h1>
         <p className="text-sm text-ink-secondary">
@@ -52,23 +55,20 @@ export function AdminLoginForm({ configured }: { configured: boolean }) {
       </section>
 
       {!configured ? (
-        <section className="rounded-lg border border-line-strong bg-surface p-5 text-sm text-ink-secondary leading-relaxed">
+        <section className="tdr-card p-5 text-sm text-ink-secondary leading-relaxed">
           L&apos;authentification administrateur n&apos;est pas encore
           configurée. Renseignez{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-ink">
+          <code className="rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-ink">
             ADMIN_PASSWORD
           </code>{" "}
           et{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-ink">
+          <code className="rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-ink">
             SESSION_SECRET
           </code>{" "}
           dans l&apos;environnement serveur.
         </section>
       ) : (
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-lg border border-line bg-surface p-6 space-y-4"
-        >
+        <form onSubmit={handleSubmit} className="tdr-card p-6 space-y-4">
           <div className="space-y-1.5">
             <label
               htmlFor="admin-password"
@@ -84,12 +84,12 @@ export function AdminLoginForm({ configured }: { configured: boolean }) {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+              className="tdr-input"
             />
           </div>
 
           {error ? (
-            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <p className="rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss">
               {error}
             </p>
           ) : null}
@@ -97,7 +97,7 @@ export function AdminLoginForm({ configured }: { configured: boolean }) {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60 transition-colors"
+            className="tdr-btn-primary w-full px-4 py-2.5 text-sm"
           >
             {submitting ? "Connexion..." : "Se connecter"}
           </button>
