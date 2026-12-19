@@ -9,9 +9,11 @@ import {
   formatBracketSummary,
   formatClock,
   getGroupBalanceWarning,
+  isScheduledInFuture,
 } from "@/lib/tournament-rules";
 import { AutoSync } from "@/components/AutoSync";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
+import { LocalDateTime } from "@/components/LocalDateTime";
 
 export const dynamic = "force-dynamic";
 
@@ -47,10 +49,14 @@ export default async function TournamentPage({
 
   const isOpen = tournament.status === "inscriptions";
   const isFull = players.length >= tournament.playerCount;
+  const startsAtIso = tournament.startsAt
+    ? tournament.startsAt.toISOString()
+    : null;
+  const isScheduledFuture = isScheduledInFuture(tournament.startsAt);
   const syncEnabled =
     tournament.status === "poules" ||
     tournament.status === "phase_finale" ||
-    (isOpen && isFull);
+    (isOpen && isFull && !isScheduledFuture);
 
   const effectivePlayerCount =
     groups.length > 0 ? players.length : tournament.playerCount;
@@ -88,6 +94,11 @@ export default async function TournamentPage({
             {players.length} / {tournament.playerCount} joueurs ·{" "}
             {tournament.groupCount} poules · {bracketSummary}
           </p>
+          {startsAtIso && isOpen ? (
+            <p className="text-sm font-medium text-ink">
+              Début prévu : <LocalDateTime iso={startsAtIso} />
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -153,6 +164,18 @@ export default async function TournamentPage({
       {warning ? (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
           {warning}
+        </p>
+      ) : null}
+
+      {isOpen && isFull && isScheduledFuture && startsAtIso ? (
+        <p className="rounded-md border border-line-strong bg-surface px-4 py-3 text-sm text-ink-secondary">
+          Inscriptions complètes ({tournament.playerCount} /{" "}
+          {tournament.playerCount}). Le tirage des poules et les matchs
+          démarreront automatiquement le{" "}
+          <strong className="text-ink">
+            <LocalDateTime iso={startsAtIso} />
+          </strong>
+          .
         </p>
       ) : null}
 

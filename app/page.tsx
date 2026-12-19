@@ -2,6 +2,7 @@ import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { tournaments } from "@/db/schema";
+import { LocalDateTime } from "@/components/LocalDateTime";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ interface TournamentRow {
   qualifiersPerGroup: number;
   clockLimitSeconds: number;
   clockIncrementSeconds: number;
+  startsAt: Date | null;
 }
 
 async function loadTournaments(): Promise<{
@@ -47,6 +49,7 @@ async function loadTournaments(): Promise<{
         qualifiersPerGroup: tournaments.qualifiersPerGroup,
         clockLimitSeconds: tournaments.clockLimitSeconds,
         clockIncrementSeconds: tournaments.clockIncrementSeconds,
+        startsAt: tournaments.startsAt,
       })
       .from(tournaments)
       .orderBy(desc(tournaments.createdAt));
@@ -135,6 +138,12 @@ export default async function HomePage() {
                     tournament.clockIncrementSeconds
                   )}
                 </p>
+                {tournament.startsAt && tournament.status === "inscriptions" ? (
+                  <p className="text-xs text-ink-muted">
+                    Début prévu :{" "}
+                    <LocalDateTime iso={tournament.startsAt.toISOString()} />
+                  </p>
+                ) : null}
               </div>
               <span className="inline-flex w-fit items-center rounded border border-line bg-page px-2.5 py-1 text-xs font-medium text-ink-secondary">
                 {STATUS_LABELS[tournament.status] ?? tournament.status}

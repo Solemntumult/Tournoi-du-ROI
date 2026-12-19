@@ -1,0 +1,94 @@
+import { NextResponse } from "next/server";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import { getDb } from "@/db";
+import { auditLogs, games, matches, tournaments } from "@/db/schema";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { cancelChallenge } from "@/lib/lichess";
+
+const uuidSchema = z.string().uuid();
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+  }
+
+  const { id: tournamentId } = await context.params;
+  if (!uuidSchema.safeParse(tournamentId).success) {
+    return NextResponse.json(
+      { error: "Identifiant de tournoi invalide." },
+      { status: 400 }
+    );
+  }
+
+  const db = getDb();
+  if (!db) {
+    return NextResponse.json(
+      { error: "Base de données non configurée." },
+      { status: 503 }
+    );
+  }
+
+  const [tournament] = await db
+    .select({
+      id: tournaments.id,
+      name: tournaments.name,
+      status: tournaments.status,
+    })
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament) {
+    return NextResponse.json({ error: "Tournoi introuvable." }, { status: 404 });
+  }
+
+  // Annule au mieux les défis Lichess encore ouverts avant suppression.
+  const tournamentMatches = await db
+    .select({ id: matches.id })
+    .from(matches)
+    .where(eq(matches.tournamentId, tournamentId));
+
+  if (tournamentMatches.length > 0) {
+    const openGames = await db
+      .select({ lichessGameId: games.lichessGameId })
+      .from(games)
+      .where(
+        and(
+          inArray(
+            games.matchId,
+            tournamentMatches.map((m) => m.id)
+          ),
+          eq(games.status, "creee")
+        )
+      );
+
+    for (const game of openGames) {
+      if (!game.lichessGameId) continue;
+      try {
+        await cancelChallenge(game.lichessGameId);
+      } catch {
+        // Best effort : ne bloque pas la suppression en base.
+      }
+    }
+  }
+
+  await db.delete(tournaments).where(eq(tournaments.id, tournamentId));
+
+  await db.insert(auditLogs).values({
+    tournamentId: null,
+    action: "delete_tournament",
+    entityType: "tournament",
+    entityId: tournamentId,
+    reason: null,
+    details: {
+      name: tournament.name,
+      previousStatus: tournament.status,
+    },
+  });
+
+  return NextResponse.json({ ok: true, deletedId: tournamentId });
+}

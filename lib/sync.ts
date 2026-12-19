@@ -935,19 +935,25 @@ export async function syncTournament(
       };
     }
 
-    // Lancement automatique si tous les joueurs prévus sont déjà inscrits.
+    // Lancement automatique si tous les joueurs prévus sont inscrits ET que
+    // l'heure de début planifiée (si définie) est atteinte.
     if (tournament.status === "inscriptions") {
-      const registeredPlayers = await db
-        .select({ id: players.id })
-        .from(players)
-        .where(eq(players.tournamentId, tournamentId));
+      const startReached =
+        !tournament.startsAt || tournament.startsAt.getTime() <= Date.now();
 
-      if (registeredPlayers.length >= tournament.playerCount) {
-        const started = await drawTournamentGroups(tournamentId, {
-          allowIncomplete: false,
-        });
-        createdChallenges += started.createdChallenges;
-        if (started.rateLimited) rateLimited = true;
+      if (startReached) {
+        const registeredPlayers = await db
+          .select({ id: players.id })
+          .from(players)
+          .where(eq(players.tournamentId, tournamentId));
+
+        if (registeredPlayers.length >= tournament.playerCount) {
+          const started = await drawTournamentGroups(tournamentId, {
+            allowIncomplete: false,
+          });
+          createdChallenges += started.createdChallenges;
+          if (started.rateLimited) rateLimited = true;
+        }
       }
 
       await releaseSyncLock(
@@ -1211,19 +1217,30 @@ export async function syncTournament(
 }
 
 /**
- * Synchronise tous les tournois actifs (poules ou phase finale).
+ * Synchronise tous les tournois actifs (poules, phase finale) ainsi que les
+ * tournois planifiés en attente de lancement dont l'heure de début est atteinte.
  */
 export async function syncAllActiveTournaments(): Promise<
   Array<{ tournamentId: string; result: SyncResult }>
 > {
   const db = requireDb();
   const active = await db
-    .select({ id: tournaments.id })
+    .select({
+      id: tournaments.id,
+      status: tournaments.status,
+      startsAt: tournaments.startsAt,
+    })
     .from(tournaments)
-    .where(inArray(tournaments.status, ["poules", "phase_finale"]));
+    .where(inArray(tournaments.status, ["inscriptions", "poules", "phase_finale"]));
+
+  const now = Date.now();
+  const eligible = active.filter((t) => {
+    if (t.status !== "inscriptions") return true;
+    return Boolean(t.startsAt && t.startsAt.getTime() <= now);
+  });
 
   const results: Array<{ tournamentId: string; result: SyncResult }> = [];
-  for (const t of active) {
+  for (const t of eligible) {
     const result = await syncTournament(t.id, { force: false });
     results.push({ tournamentId: t.id, result });
     if (result.rateLimited) break;

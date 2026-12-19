@@ -190,8 +190,10 @@ export async function POST(
       createdAt: players.createdAt,
     });
 
-  // Lancement automatique dès que le dernier joueur prévu est inscrit.
+  // Lancement automatique dès que le dernier joueur prévu est inscrit,
+  // sauf si une date/heure de début future est planifiée.
   let autoStarted = false;
+  let waitingForStartAt: string | null = null;
   let createdChallenges = 0;
   let roundOpenError: string | null = null;
 
@@ -201,18 +203,22 @@ export async function POST(
     .where(eq(players.tournamentId, tournamentId));
 
   if (totalAfterInsert.length >= tournament.playerCount) {
-    try {
-      const startResult = await drawTournamentGroups(tournamentId, {
-        allowIncomplete: false,
-      });
-      autoStarted = startResult.drawn;
-      createdChallenges = startResult.createdChallenges;
-      roundOpenError = startResult.roundOpenError;
-    } catch (err) {
-      roundOpenError =
-        err instanceof Error
-          ? err.message
-          : "Le lancement automatique sera repris au prochain chargement.";
+    if (tournament.startsAt && tournament.startsAt.getTime() > Date.now()) {
+      waitingForStartAt = tournament.startsAt.toISOString();
+    } else {
+      try {
+        const startResult = await drawTournamentGroups(tournamentId, {
+          allowIncomplete: false,
+        });
+        autoStarted = startResult.drawn;
+        createdChallenges = startResult.createdChallenges;
+        roundOpenError = startResult.roundOpenError;
+      } catch (err) {
+        roundOpenError =
+          err instanceof Error
+            ? err.message
+            : "Le lancement automatique sera repris au prochain chargement.";
+      }
     }
   }
 
@@ -220,6 +226,7 @@ export async function POST(
     {
       player: created,
       autoStarted,
+      waitingForStartAt,
       createdChallenges,
       roundOpenError,
     },

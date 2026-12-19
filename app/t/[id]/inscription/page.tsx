@@ -6,6 +6,8 @@ import { getDb } from "@/db";
 import { players, tournaments } from "@/db/schema";
 import { RegistrationForm } from "@/components/RegistrationForm";
 import { AutoSync } from "@/components/AutoSync";
+import { LocalDateTime } from "@/components/LocalDateTime";
+import { isScheduledInFuture } from "@/lib/tournament-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,10 @@ export default async function RegistrationPage({
   const registeredCount = countRow?.count ?? 0;
   const isOpen = tournament.status === "inscriptions";
   const isFull = registeredCount >= tournament.playerCount;
+  const startsAtIso = tournament.startsAt
+    ? tournament.startsAt.toISOString()
+    : null;
+  const isScheduledFuture = isScheduledInFuture(tournament.startsAt);
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
@@ -63,6 +69,11 @@ export default async function RegistrationPage({
         <p className="text-sm text-ink-secondary tabular-nums">
           {registeredCount} / {tournament.playerCount} inscrits
         </p>
+        {startsAtIso && isOpen ? (
+          <p className="text-sm font-medium text-ink">
+            Début prévu : <LocalDateTime iso={startsAtIso} />
+          </p>
+        ) : null}
       </div>
 
       {!isOpen ? (
@@ -85,12 +96,26 @@ export default async function RegistrationPage({
         </section>
       ) : isFull ? (
         <section className="rounded-lg border border-line bg-surface p-6 space-y-3 text-sm text-ink-secondary">
-          <AutoSync tournamentId={tournament.id} enabled={true} />
-          <p>
-            Ce tournoi est complet ({tournament.playerCount} joueurs inscrits).
-            Le lancement automatique des poules et de la journée n°1 est en
-            cours.
-          </p>
+          {!isScheduledFuture ? (
+            <AutoSync tournamentId={tournament.id} enabled={true} />
+          ) : null}
+          {isScheduledFuture && startsAtIso ? (
+            <p>
+              Ce tournoi est complet ({tournament.playerCount} joueurs
+              inscrits). Le tirage des poules et les matchs démarreront
+              automatiquement le{" "}
+              <strong className="text-ink">
+                <LocalDateTime iso={startsAtIso} />
+              </strong>
+              .
+            </p>
+          ) : (
+            <p>
+              Ce tournoi est complet ({tournament.playerCount} joueurs
+              inscrits). Le lancement automatique des poules et de la journée
+              n°1 est en cours.
+            </p>
+          )}
           <Link
             href={`/t/${tournament.id}`}
             className="inline-flex font-medium text-accent underline underline-offset-4 hover:text-accent-hover"

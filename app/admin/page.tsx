@@ -37,6 +37,7 @@ export default async function AdminPage() {
           clockLimitSeconds: tournaments.clockLimitSeconds,
           clockIncrementSeconds: tournaments.clockIncrementSeconds,
           currentGroupRound: tournaments.currentGroupRound,
+          startsAt: tournaments.startsAt,
         })
         .from(tournaments)
         .orderBy(desc(tournaments.createdAt)),
@@ -75,6 +76,7 @@ export default async function AdminPage() {
       const stats = matchStatsByTournament.get(row.id);
       return {
         ...row,
+        startsAt: row.startsAt ? row.startsAt.toISOString() : null,
         registeredCount: playerCountByTournament.get(row.id) ?? 0,
         maxGroupRound: stats?.maxGroupRound ?? 0,
         pendingGroupMatches: stats?.pendingGroupMatches ?? 0,

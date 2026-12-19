@@ -10,6 +10,7 @@ import {
   formatClock,
   getGroupBalanceWarning,
 } from "@/lib/tournament-rules";
+import { LocalDateTime } from "@/components/LocalDateTime";
 
 export interface AdminTournamentSummary {
   id: string;
@@ -24,6 +25,7 @@ export interface AdminTournamentSummary {
   currentGroupRound: number;
   maxGroupRound: number;
   pendingGroupMatches: number;
+  startsAt: string | null;
 }
 
 export function AdminDashboard({
@@ -42,6 +44,7 @@ export function AdminDashboard({
   const [armageddonIncrementSeconds, setArmageddonIncrementSeconds] =
     useState(2);
   const [roundWindowHours, setRoundWindowHours] = useState(48);
+  const [startsAtLocal, setStartsAtLocal] = useState("");
   const [rated, setRated] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -89,6 +92,10 @@ export function AdminDashboard({
     setSubmitting(true);
 
     try {
+      const startsAtIso = startsAtLocal
+        ? new Date(startsAtLocal).toISOString()
+        : null;
+
       const response = await fetch("/api/admin/tournaments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -103,6 +110,7 @@ export function AdminDashboard({
           armageddonIncrementSeconds,
           roundWindowHours,
           rated,
+          startsAt: startsAtIso,
         }),
       });
 
@@ -123,6 +131,7 @@ export function AdminDashboard({
         id: payload.tournament.id,
       });
       setName("");
+      setStartsAtLocal("");
       router.refresh();
     } catch {
       setError("Erreur réseau. Veuillez réessayer.");
@@ -317,6 +326,44 @@ export function AdminDashboard({
       setActionMessage({
         kind: "error",
         text: "Erreur réseau lors du lancement de la phase finale.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleDelete(tournament: AdminTournamentSummary) {
+    setActionMessage(null);
+    const confirmation = `Supprimer définitivement « ${tournament.name} » ? Tous les joueurs, poules, matchs et résultats liés seront effacés.`;
+    if (!window.confirm(confirmation)) return;
+
+    setBusyKey(`delete:${tournament.id}`);
+    try {
+      const response = await fetch(`/api/admin/tournaments/${tournament.id}`, {
+        method: "DELETE",
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setActionMessage({
+          kind: "error",
+          text: payload.error ?? "Impossible de supprimer le tournoi.",
+        });
+        return;
+      }
+
+      setActionMessage({
+        kind: "ok",
+        text: `Tournoi « ${tournament.name} » supprimé.`,
+      });
+      router.refresh();
+    } catch {
+      setActionMessage({
+        kind: "error",
+        text: "Erreur réseau lors de la suppression.",
       });
     } finally {
       setBusyKey(null);
@@ -561,6 +608,27 @@ export function AdminDashboard({
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <label
+              htmlFor="starts-at"
+              className="block text-sm font-medium text-ink"
+            >
+              Date et heure de début (optionnel)
+            </label>
+            <input
+              id="starts-at"
+              type="datetime-local"
+              value={startsAtLocal}
+              onChange={(event) => setStartsAtLocal(event.target.value)}
+              className="w-full max-w-xs rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+            />
+            <p className="text-xs text-ink-muted">
+              Si renseignée, les inscriptions ouvrent tout de suite et le
+              tournoi démarre automatiquement à cette date une fois complet.
+              Sinon, il démarre dès la dernière inscription.
+            </p>
+          </div>
+
           <label className="flex items-center gap-2 text-sm text-ink-secondary">
             <input
               type="checkbox"
@@ -684,6 +752,12 @@ export function AdminDashboard({
                         ? ` · Journée ${tournament.currentGroupRound}/${tournament.maxGroupRound}`
                         : ""}
                     </p>
+                    {tournament.startsAt ? (
+                      <p className="text-xs text-ink-muted">
+                        Début prévu :{" "}
+                        <LocalDateTime iso={tournament.startsAt} />
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -760,6 +834,17 @@ export function AdminDashboard({
                     >
                       Audit / Corriger
                     </Link>
+
+                    <button
+                      type="button"
+                      disabled={busyKey === `delete:${tournament.id}`}
+                      onClick={() => handleDelete(tournament)}
+                      className="rounded-md border border-red-200 bg-surface px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                    >
+                      {busyKey === `delete:${tournament.id}`
+                        ? "Suppression..."
+                        : "Supprimer"}
+                    </button>
                   </div>
                 </div>
               );

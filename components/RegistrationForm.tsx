@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { LocalDateTime } from "@/components/LocalDateTime";
 
 export function RegistrationForm({
   tournamentId,
@@ -22,6 +23,7 @@ export function RegistrationForm({
   } | null>(null);
   const [autoStartInfo, setAutoStartInfo] = useState<{
     autoStarted: boolean;
+    waitingForStartAt: string | null;
     createdChallenges: number;
     roundOpenError: string | null;
   } | null>(null);
@@ -45,6 +47,7 @@ export function RegistrationForm({
           lichessUsernameDisplay: string;
         };
         autoStarted?: boolean;
+        waitingForStartAt?: string | null;
         createdChallenges?: number;
         roundOpenError?: string | null;
       };
@@ -55,9 +58,10 @@ export function RegistrationForm({
       }
 
       setRegistered(payload.player);
-      if (payload.autoStarted) {
+      if (payload.autoStarted || payload.waitingForStartAt) {
         setAutoStartInfo({
-          autoStarted: true,
+          autoStarted: Boolean(payload.autoStarted),
+          waitingForStartAt: payload.waitingForStartAt ?? null,
           createdChallenges: payload.createdChallenges ?? 0,
           roundOpenError: payload.roundOpenError ?? null,
         });
@@ -92,6 +96,15 @@ export function RegistrationForm({
             {autoStartInfo.createdChallenges > 0
               ? ` (${autoStartInfo.createdChallenges} défis Lichess créés).`
               : "."}
+          </p>
+        ) : autoStartInfo?.waitingForStartAt ? (
+          <p className="text-sm text-emerald-900">
+            Le tournoi est désormais complet. Le tirage des poules et les matchs
+            démarreront automatiquement le{" "}
+            <strong>
+              <LocalDateTime iso={autoStartInfo.waitingForStartAt} />
+            </strong>
+            .
           </p>
         ) : null}
         {autoStartInfo?.roundOpenError ? (

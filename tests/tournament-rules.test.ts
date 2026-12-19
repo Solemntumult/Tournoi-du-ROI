@@ -110,6 +110,32 @@ describe("validation de création de tournoi", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("accepte une date de début planifiée valide ou vide et refuse une date invalide", () => {
+    const withDate = createTournamentSchema.safeParse({
+      ...validBase,
+      startsAt: "2027-05-02T14:00:00.000Z",
+    });
+    expect(withDate.success).toBe(true);
+    if (withDate.success) {
+      expect(withDate.data.startsAt).toBe("2027-05-02T14:00:00.000Z");
+    }
+
+    const emptyDate = createTournamentSchema.safeParse({
+      ...validBase,
+      startsAt: "",
+    });
+    expect(emptyDate.success).toBe(true);
+    if (emptyDate.success) {
+      expect(emptyDate.data.startsAt).toBeNull();
+    }
+
+    const badDate = createTournamentSchema.safeParse({
+      ...validBase,
+      startsAt: "pas-une-date",
+    });
+    expect(badDate.success).toBe(false);
+  });
 });
 
 describe("validation d'inscription", () => {

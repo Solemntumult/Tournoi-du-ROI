@@ -47,6 +47,8 @@ export async function POST(request: Request) {
   const data = parsed.data;
   const warning = getGroupBalanceWarning(data.playerCount, data.groupCount);
 
+  const startsAt = data.startsAt ? new Date(data.startsAt) : null;
+
   const [created] = await db
     .insert(tournaments)
     .values({
@@ -61,6 +63,7 @@ export async function POST(request: Request) {
       armageddonIncrementSeconds: data.armageddonIncrementSeconds,
       roundWindowHours: data.roundWindowHours,
       rated: data.rated,
+      startsAt,
     })
     .returning();
 

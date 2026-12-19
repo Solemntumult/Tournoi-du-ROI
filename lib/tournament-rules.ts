@@ -171,6 +171,16 @@ export const createTournamentSchema = z
       .max(168, "La fenêtre de jeu maximale est de 168 heures (7 jours).")
       .default(48),
     rated: z.boolean().default(false),
+    startsAt: z
+      .string()
+      .trim()
+      .nullable()
+      .optional()
+      .transform((value) => (value && value.length > 0 ? value : null))
+      .refine(
+        (value) => value === null || !Number.isNaN(Date.parse(value)),
+        "La date de début du tournoi est invalide."
+      ),
   })
   .superRefine((data, ctx) => {
     if (data.playerCount % 2 !== 0) {
@@ -280,6 +290,14 @@ export function formatClock(
 ): string {
   const minutes = Math.floor(limitSeconds / 60);
   return `${minutes}+${incrementSeconds}`;
+}
+
+/**
+ * Indique si une date de début planifiée se situe dans le futur.
+ */
+export function isScheduledInFuture(date: Date | null | undefined): boolean {
+  if (!date) return false;
+  return date.getTime() > Date.now();
 }
 
 export const TOURNAMENT_STATUS_LABELS: Record<string, string> = {
