@@ -48,6 +48,15 @@ function formatSeriesScore(score: number): string {
     : score.toFixed(1).replace(".", ",");
 }
 
+function formatNoShowCountdown(deadlineIso: string): string {
+  const remainingMs = Date.parse(deadlineIso) - Date.now();
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return "imminent";
+  }
+  const minutes = Math.max(1, Math.ceil(remainingMs / 60000));
+  return `dans ~${minutes} min`;
+}
+
 export default async function TournamentMatchesPage({
   params,
 }: {
@@ -254,6 +263,21 @@ export default async function TournamentMatchesPage({
                                   Blancs : {w?.displayName ?? "?"} · Noirs :{" "}
                                   {b?.displayName ?? "?"}
                                 </p>
+                                {!isPaused &&
+                                game.status === "creee" &&
+                                game.noShow ? (
+                                  <p className="text-[11px] font-medium text-gold tabular-nums">
+                                    Absence de{" "}
+                                    {game.noShow.absentSide === "white"
+                                      ? `@${w?.lichessUsernameDisplay ?? "Blancs"}`
+                                      : `@${b?.lichessUsernameDisplay ?? "Noirs"}`}{" "}
+                                    — forfait auto{" "}
+                                    {formatNoShowCountdown(
+                                      game.noShow.deadlineIso
+                                    )}
+                                    .
+                                  </p>
+                                ) : null}
                               </div>
 
                               {game.status === "terminee" ? (
@@ -262,6 +286,11 @@ export default async function TournamentMatchesPage({
                                     game.result,
                                     game.isArmageddon
                                   )}
+                                  {game.lichessStatus === "forfeit" ? (
+                                    <span className="ml-1.5 text-[11px] font-medium text-loss">
+                                      (forfait)
+                                    </span>
+                                  ) : null}
                                 </span>
                               ) : game.status === "creee" && isPaused ? (
                                 <span className="text-xs font-medium text-gold">
@@ -500,10 +529,15 @@ export default async function TournamentMatchesPage({
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between gap-3 border-t border-line bg-surface/60 px-4 py-3">
+                        <div className="flex flex-col gap-2 border-t border-line bg-surface/60 px-4 py-3">
                           {isFinished && scores ? (
                             <span className="text-xs font-medium text-ink-secondary tabular-nums">
                               {scores.label}
+                              {game?.lichessStatus === "forfeit" ? (
+                                <span className="ml-1.5 text-loss">
+                                  · Forfait (absence 5 min)
+                                </span>
+                              ) : null}
                             </span>
                           ) : game?.status === "creee" && isPaused ? (
                             <span className="text-xs font-medium text-gold">
@@ -516,7 +550,7 @@ export default async function TournamentMatchesPage({
                               href={game.lichessUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="tdr-btn-primary w-full px-3.5 py-2 text-xs sm:w-auto"
+                              className="tdr-btn-primary w-full px-3.5 py-2 text-xs sm:w-auto sm:self-start"
                             >
                               <span>
                                 {getGameActionLabel(match.phase, game.status)}
@@ -528,6 +562,19 @@ export default async function TournamentMatchesPage({
                               Lien disponible au lancement des matchs n°{roundNum}.
                             </span>
                           )}
+
+                          {!isPaused &&
+                          game?.status === "creee" &&
+                          game.noShow ? (
+                            <p className="text-[11px] font-medium text-gold tabular-nums">
+                              Absence de{" "}
+                              {game.noShow.absentSide === "white"
+                                ? `@${white?.lichessUsernameDisplay ?? "Blancs"}`
+                                : `@${black?.lichessUsernameDisplay ?? "Noirs"}`}{" "}
+                              — forfait auto{" "}
+                              {formatNoShowCountdown(game.noShow.deadlineIso)}.
+                            </p>
+                          ) : null}
                         </div>
                       </article>
                     );

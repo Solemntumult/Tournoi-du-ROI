@@ -9,6 +9,12 @@ import {
 } from "./standings";
 import { computeBracketPlan } from "./tournament-rules";
 import { evaluateSeries, type SeriesEvaluation } from "./series";
+import { getNoShowKeysForGame, parseNoShowKey } from "./no-show";
+
+export interface LoadedGameNoShow {
+  absentSide: "white" | "black";
+  deadlineIso: string;
+}
 
 export interface LoadedGame {
   id: string;
@@ -23,6 +29,7 @@ export interface LoadedGame {
   status: "a_creer" | "creee" | "en_cours" | "terminee" | "annulee" | "expiree";
   result: "white" | "black" | "draw" | null;
   expiresAt: Date | null;
+  noShow: LoadedGameNoShow | null;
 }
 
 export interface LoadedMatch {
@@ -132,6 +139,28 @@ export async function loadTournamentOverview(
           .orderBy(asc(games.gameNumber))
       : [];
 
+  const createdGameKeys = gameRows
+    .filter((g) => g.status === "creee")
+    .flatMap((g) => getNoShowKeysForGame(g.id));
+
+  const noShowRows =
+    createdGameKeys.length > 0 && !isPaused
+      ? await db
+          .select({ key: syncStates.key, lockedUntil: syncStates.lockedUntil })
+          .from(syncStates)
+          .where(inArray(syncStates.key, createdGameKeys))
+      : [];
+
+  const noShowByGameId = new Map<string, LoadedGameNoShow>();
+  for (const row of noShowRows) {
+    const parsed = parseNoShowKey(row.key);
+    if (!parsed || !row.lockedUntil) continue;
+    noShowByGameId.set(parsed.gameId, {
+      absentSide: parsed.absentSide,
+      deadlineIso: row.lockedUntil.toISOString(),
+    });
+  }
+
   const gamesByMatch = new Map<string, LoadedGame[]>();
   for (const g of gameRows) {
     const list = gamesByMatch.get(g.matchId) ?? [];
@@ -148,6 +177,7 @@ export async function loadTournamentOverview(
       status: g.status,
       result: g.result,
       expiresAt: g.expiresAt,
+      noShow: noShowByGameId.get(g.id) ?? null,
     });
     gamesByMatch.set(g.matchId, list);
   }

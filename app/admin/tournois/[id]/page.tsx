@@ -22,6 +22,7 @@ const ACTION_LABELS: Record<string, string> = {
   start_knockout: "Lancement de la phase finale",
   pause_tournament: "Mise en pause du tournoi",
   resume_tournament: "Reprise du tournoi",
+  auto_forfeit: "Forfait automatique (absence 5 min)",
   manual_override: "Correction manuelle d'une partie",
 };
 

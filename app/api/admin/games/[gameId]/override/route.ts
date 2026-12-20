@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { auditLogs, games, matches, tournaments } from "@/db/schema";
+import { auditLogs, games, matches, syncStates, tournaments } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { getNoShowKeysForGame } from "@/lib/no-show";
 import { evaluateSeries } from "@/lib/series";
 
 const uuidSchema = z.string().uuid();
@@ -94,6 +95,10 @@ export async function POST(
       updatedAt: new Date(),
     })
     .where(eq(games.id, game.id));
+
+  await db
+    .delete(syncStates)
+    .where(inArray(syncStates.key, getNoShowKeysForGame(game.id)));
 
   if (parentMatch.phase === "poule") {
     const winnerId =

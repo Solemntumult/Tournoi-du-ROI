@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { auditLogs, games, matches, syncStates, tournaments } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { cancelChallenge } from "@/lib/lichess";
+import { getNoShowKeysForGame } from "@/lib/no-show";
 import { getPauseKey } from "@/lib/sync";
 
 const uuidSchema = z.string().uuid();
@@ -55,20 +56,26 @@ export async function DELETE(
 
   if (tournamentMatches.length > 0) {
     const openGames = await db
-      .select({ lichessGameId: games.lichessGameId })
+      .select({
+        id: games.id,
+        status: games.status,
+        lichessGameId: games.lichessGameId,
+      })
       .from(games)
       .where(
-        and(
-          inArray(
-            games.matchId,
-            tournamentMatches.map((m) => m.id)
-          ),
-          eq(games.status, "creee")
+        inArray(
+          games.matchId,
+          tournamentMatches.map((m) => m.id)
         )
       );
 
+    const noShowKeys = openGames.flatMap((g) => getNoShowKeysForGame(g.id));
+    if (noShowKeys.length > 0) {
+      await db.delete(syncStates).where(inArray(syncStates.key, noShowKeys));
+    }
+
     for (const game of openGames) {
-      if (!game.lichessGameId) continue;
+      if (game.status !== "creee" || !game.lichessGameId) continue;
       try {
         await cancelChallenge(game.lichessGameId);
       } catch {

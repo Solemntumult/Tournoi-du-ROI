@@ -19,7 +19,8 @@ const uuidSchema = z.string().uuid();
 function formatPlayerGameOutcome(
   result: "white" | "black" | "draw" | null,
   isWhite: boolean,
-  isArmageddon: boolean
+  isArmageddon: boolean,
+  lichessStatus?: string | null
 ): { label: string; toneClass: string } {
   if (!result) return { label: "—", toneClass: "text-ink-muted" };
   if (result === "draw") {
@@ -31,9 +32,10 @@ function formatPlayerGameOutcome(
     return { label: "Match nul", toneClass: "text-ink-secondary" };
   }
   const won = (result === "white" && isWhite) || (result === "black" && !isWhite);
+  const suffix = lichessStatus === "forfeit" ? " (forfait)" : "";
   return won
-    ? { label: "Victoire", toneClass: "text-win" }
-    : { label: "Défaite", toneClass: "text-loss" };
+    ? { label: `Victoire${suffix}`, toneClass: "text-win" }
+    : { label: `Défaite${suffix}`, toneClass: "text-loss" };
 }
 
 export default async function PlayerPage({
@@ -303,7 +305,8 @@ export default async function PlayerPage({
                         const outcome = formatPlayerGameOutcome(
                           g.result,
                           isWhite,
-                          g.isArmageddon
+                          g.isArmageddon,
+                          g.lichessStatus
                         );
                         return (
                           <li
@@ -393,7 +396,8 @@ export default async function PlayerPage({
                     const outcome = formatPlayerGameOutcome(
                       game?.result ?? null,
                       isWhite,
-                      false
+                      false,
+                      game?.lichessStatus
                     );
 
                     return (

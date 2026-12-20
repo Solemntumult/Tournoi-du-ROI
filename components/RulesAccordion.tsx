@@ -99,13 +99,16 @@ export function RulesAccordion({
 
             <div className="space-y-1 sm:col-span-2 lg:col-span-3">
               <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                Déroulement des poules
+                Déroulement des poules et absences
               </dt>
               <dd className="text-ink tabular-nums">
                 Tous les matchs n°1 (toutes poules confondues) sont lancés en
                 même temps, puis tous les matchs n°2 dès la fin de la série
                 précédente, et ainsi de suite. Chaque défi Lichess reste valide{" "}
-                {roundWindowHours} heures.
+                {roundWindowHours} heures. Si un joueur reste hors ligne sur
+                Lichess pendant 5 minutes alors que son adversaire est en ligne,
+                il est déclaré forfait automatiquement afin de ne pas bloquer le
+                tournoi.
               </dd>
             </div>
           </dl>

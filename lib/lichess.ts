@@ -374,6 +374,68 @@ export async function exportGamesByIds(
   return results;
 }
 
+export interface LichessUserStatus {
+  id: string;
+  name: string;
+  online: boolean;
+  playing: boolean;
+}
+
+const USERS_STATUS_MAX_BATCH = 100;
+
+/**
+ * Récupère le statut en ligne en temps réel d'un lot d'utilisateurs Lichess
+ * via GET /api/users/status?ids=... (1 requête par tranche de 100 pseudos).
+ */
+export async function fetchUsersStatus(
+  usernames: string[]
+): Promise<Map<string, LichessUserStatus>> {
+  const uniqueIds = Array.from(
+    new Set(usernames.map((u) => u.trim().toLowerCase()).filter(Boolean))
+  );
+  const results = new Map<string, LichessUserStatus>();
+
+  for (let i = 0; i < uniqueIds.length; i += USERS_STATUS_MAX_BATCH) {
+    const batch = uniqueIds.slice(i, i + USERS_STATUS_MAX_BATCH);
+    const response = await fetch(
+      `${LICHESS_BASE_URL}/api/users/status?ids=${batch.map(encodeURIComponent).join(",")}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      }
+    );
+
+    handleRateLimit(response);
+
+    if (!response.ok) {
+      throw new LichessApiError(
+        `Erreur Lichess lors de la vérification de présence (${response.status}).`,
+        response.status
+      );
+    }
+
+    const list = (await response.json()) as Array<{
+      id?: string;
+      name?: string;
+      online?: boolean;
+      playing?: boolean;
+    }>;
+
+    for (const item of list) {
+      if (!item.id) continue;
+      results.set(item.id.toLowerCase(), {
+        id: item.id,
+        name: item.name ?? item.id,
+        online: Boolean(item.online),
+        playing: Boolean(item.playing),
+      });
+    }
+  }
+
+  return results;
+}
+
 /**
  * Détermine si un statut Lichess correspond à une partie terminée.
  */

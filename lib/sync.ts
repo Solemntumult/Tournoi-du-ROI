@@ -19,9 +19,16 @@ import {
   exportGame,
   exportGamesByIds,
   fetchChallengeStatus,
+  fetchUsersStatus,
   isLichessGameFinished,
   normalizeLichessResult,
 } from "./lichess";
+import {
+  evaluateNoShow,
+  getNoShowKey,
+  getNoShowKeysForGame,
+  parseNoShowKey,
+} from "./no-show";
 import { generateRoundRobinSchedule } from "./round-robin";
 import {
   drawArmageddonColors,
@@ -127,17 +134,36 @@ export async function setTournamentPaused(
   } else {
     await db.delete(syncStates).where(eq(syncStates.key, pauseKey));
 
-    // Si la pause a duré assez longtemps pour faire expirer des défis non joués,
-    // on les remet en `a_creer` pour que la synchronisation recrée des liens frais.
-    const unfinishedMatches = await db
-      .select({ id: matches.id })
+    // Nettoie les compteurs d'absence et remet les défis expirés en `a_creer`
+    // pour offrir des liens frais et un nouveau délai complet à la reprise.
+    const tournamentMatches = await db
+      .select({ id: matches.id, status: matches.status })
       .from(matches)
-      .where(
-        and(
-          eq(matches.tournamentId, tournamentId),
-          inArray(matches.status, ["a_jouer", "en_cours"])
-        )
-      );
+      .where(eq(matches.tournamentId, tournamentId));
+
+    if (tournamentMatches.length > 0) {
+      const tournamentGameRows = await db
+        .select({ id: games.id })
+        .from(games)
+        .where(
+          inArray(
+            games.matchId,
+            tournamentMatches.map((m) => m.id)
+          )
+        );
+      if (tournamentGameRows.length > 0) {
+        const noShowKeys = tournamentGameRows.flatMap((g) =>
+          getNoShowKeysForGame(g.id)
+        );
+        await db
+          .delete(syncStates)
+          .where(inArray(syncStates.key, noShowKeys));
+      }
+    }
+
+    const unfinishedMatches = tournamentMatches.filter(
+      (m) => m.status === "a_jouer" || m.status === "en_cours"
+    );
 
     if (unfinishedMatches.length > 0) {
       const updated = await db
@@ -1055,6 +1081,238 @@ async function advanceKnockoutMatches(
 }
 
 /**
+ * Vérifie la présence sur Lichess pour toutes les parties créées (`creee`)
+ * non encore démarrées :
+ * - si un joueur est en ligne et son adversaire hors ligne, démarre (ou conserve)
+ *   un délai de 5 minutes en base (`sync_state`, clé `noshow:<gameId>:<side>`).
+ * - si les 5 minutes sont écoulées avec le même joueur toujours absent, le
+ *   déclare forfait automatiquement et libère aussitôt la suite du tournoi.
+ * - si les deux joueurs sont en ligne ou tous deux hors ligne, efface le délai.
+ */
+async function processNoShowForfeits(
+  tournamentId: string,
+  matchById: Map<string, typeof matches.$inferSelect>
+): Promise<{
+  forfeitedGames: number;
+  completedMatches: number;
+  rateLimited: boolean;
+}> {
+  const db = requireDb();
+  const matchIds = Array.from(matchById.keys());
+  if (matchIds.length === 0) {
+    return { forfeitedGames: 0, completedMatches: 0, rateLimited: false };
+  }
+
+  const allTournamentGames = await db
+    .select()
+    .from(games)
+    .where(inArray(games.matchId, matchIds));
+
+  const createdGames = allTournamentGames.filter((g) => g.status === "creee");
+  const allNoShowKeys = allTournamentGames.flatMap((g) =>
+    getNoShowKeysForGame(g.id)
+  );
+  const existingRows =
+    allNoShowKeys.length > 0
+      ? await db
+          .select()
+          .from(syncStates)
+          .where(inArray(syncStates.key, allNoShowKeys))
+      : [];
+
+  // Nettoyage des compteurs résiduels pour les parties qui ne sont plus `creee`.
+  const createdGameIds = new Set(createdGames.map((g) => g.id));
+  const staleKeys = existingRows
+    .filter((row) => {
+      const parsed = parseNoShowKey(row.key);
+      return parsed !== null && !createdGameIds.has(parsed.gameId);
+    })
+    .map((row) => row.key);
+
+  if (staleKeys.length > 0) {
+    await db.delete(syncStates).where(inArray(syncStates.key, staleKeys));
+  }
+
+  if (createdGames.length === 0) {
+    return { forfeitedGames: 0, completedMatches: 0, rateLimited: false };
+  }
+
+  const playerRows = await db
+    .select()
+    .from(players)
+    .where(eq(players.tournamentId, tournamentId));
+  const playerMap = new Map(playerRows.map((p) => [p.id, p]));
+
+  const usernamesToCheck: string[] = [];
+  for (const game of createdGames) {
+    const w = playerMap.get(game.whitePlayerId);
+    const b = playerMap.get(game.blackPlayerId);
+    if (w) usernamesToCheck.push(w.lichessUsername);
+    if (b) usernamesToCheck.push(b.lichessUsername);
+  }
+
+  let statusMap;
+  try {
+    statusMap = await fetchUsersStatus(usernamesToCheck);
+  } catch (err) {
+    if (err instanceof LichessRateLimitError) {
+      return { forfeitedGames: 0, completedMatches: 0, rateLimited: true };
+    }
+    // Ne bloque pas la synchronisation principale si la vérif de présence échoue.
+    return { forfeitedGames: 0, completedMatches: 0, rateLimited: false };
+  }
+
+  const timerByGame = new Map<
+    string,
+    { key: string; absentSide: "white" | "black"; deadlineMs: number | null }
+  >();
+  for (const row of existingRows) {
+    const parsed = parseNoShowKey(row.key);
+    if (!parsed || !createdGameIds.has(parsed.gameId)) continue;
+    timerByGame.set(parsed.gameId, {
+      key: row.key,
+      absentSide: parsed.absentSide,
+      deadlineMs: row.lockedUntil ? row.lockedUntil.getTime() : null,
+    });
+  }
+
+  const now = new Date();
+  const nowMs = now.getTime();
+  let forfeitedGames = 0;
+  let completedMatches = 0;
+
+  for (const game of createdGames) {
+    const white = playerMap.get(game.whitePlayerId);
+    const black = playerMap.get(game.blackPlayerId);
+    if (!white || !black) continue;
+
+    const whiteOnline = Boolean(
+      statusMap.get(white.lichessUsername.toLowerCase())?.online
+    );
+    const blackOnline = Boolean(
+      statusMap.get(black.lichessUsername.toLowerCase())?.online
+    );
+
+    const existing = timerByGame.get(game.id) ?? null;
+    const decision = evaluateNoShow({
+      whiteOnline,
+      blackOnline,
+      existingAbsentSide: existing?.absentSide ?? null,
+      existingDeadlineMs: existing?.deadlineMs ?? null,
+      nowMs,
+    });
+
+    const gameKeys = getNoShowKeysForGame(game.id);
+
+    if (decision.action === "clear") {
+      if (existing) {
+        await db.delete(syncStates).where(inArray(syncStates.key, gameKeys));
+      }
+      continue;
+    }
+
+    if (decision.action === "keep") {
+      continue;
+    }
+
+    if (decision.action === "start") {
+      const targetKey = getNoShowKey(game.id, decision.absentSide);
+      const otherKey = getNoShowKey(
+        game.id,
+        decision.absentSide === "white" ? "black" : "white"
+      );
+      await db.delete(syncStates).where(eq(syncStates.key, otherKey));
+
+      const deadline = new Date(decision.deadlineMs);
+      const [existingRow] = await db
+        .select({ key: syncStates.key })
+        .from(syncStates)
+        .where(eq(syncStates.key, targetKey))
+        .limit(1);
+
+      if (existingRow) {
+        await db
+          .update(syncStates)
+          .set({
+            lastSyncedAt: now,
+            lockedUntil: deadline,
+            updatedAt: now,
+          })
+          .where(eq(syncStates.key, targetKey));
+      } else {
+        await db.insert(syncStates).values({
+          key: targetKey,
+          lastSyncedAt: now,
+          lockedUntil: deadline,
+          updatedAt: now,
+        });
+      }
+      continue;
+    }
+
+    // decision.action === "forfeit"
+    if (game.lichessGameId) {
+      try {
+        await cancelChallenge(game.lichessGameId);
+      } catch {
+        // Best effort : ne bloque pas le forfait si le défi est déjà fermé.
+      }
+    }
+
+    await db
+      .update(games)
+      .set({
+        status: "terminee",
+        result: decision.winnerSide,
+        lichessStatus: "forfeit",
+        updatedAt: now,
+      })
+      .where(eq(games.id, game.id));
+    forfeitedGames += 1;
+
+    await db.delete(syncStates).where(inArray(syncStates.key, gameKeys));
+
+    const parentMatch = matchById.get(game.matchId);
+    const absentPlayer = decision.absentSide === "white" ? white : black;
+    const presentPlayer = decision.winnerSide === "white" ? white : black;
+
+    if (parentMatch && parentMatch.phase === "poule") {
+      await db
+        .update(matches)
+        .set({
+          status: "termine",
+          winnerId: presentPlayer.id,
+          updatedAt: now,
+        })
+        .where(eq(matches.id, parentMatch.id));
+      parentMatch.status = "termine";
+      parentMatch.winnerId = presentPlayer.id;
+      completedMatches += 1;
+    }
+
+    await db.insert(auditLogs).values({
+      tournamentId,
+      action: "auto_forfeit",
+      entityType: "game",
+      entityId: game.id,
+      reason: `Forfait automatique : @${absentPlayer.lichessUsernameDisplay} hors ligne pendant 5 minutes alors que @${presentPlayer.lichessUsernameDisplay} était en ligne.`,
+      details: {
+        matchId: game.matchId,
+        phase: parentMatch?.phase ?? null,
+        gameNumber: game.gameNumber,
+        absentSide: decision.absentSide,
+        winnerSide: decision.winnerSide,
+        absentUsername: absentPlayer.lichessUsernameDisplay,
+        presentUsername: presentPlayer.lichessUsernameDisplay,
+        waitedMinutes: 5,
+      },
+    });
+  }
+
+  return { forfeitedGames, completedMatches, rateLimited: false };
+}
+
+/**
  * Synchronise toutes les parties actives d'un tournoi avec Lichess.
  * Idempotente et protégée par un verrou en base de données (min 15 s).
  */
@@ -1352,6 +1610,19 @@ export async function syncTournament(
         completedMatches,
         rateLimited,
       };
+    }
+
+    // Détection d'absence (5 min) : si un joueur est hors ligne alors que son
+    // adversaire est en ligne sur Lichess, il est déclaré forfait afin de ne
+    // pas bloquer l'ensemble du tournoi.
+    if (
+      !rateLimited &&
+      (tournament.status === "poules" || tournament.status === "phase_finale")
+    ) {
+      const noShowResult = await processNoShowForfeits(tournamentId, matchById);
+      updatedGames += noShowResult.forfeitedGames;
+      completedMatches += noShowResult.completedMatches;
+      if (noShowResult.rateLimited) rateLimited = true;
     }
 
     // Progression automatique en poules (vagues simultanées toutes poules confondues) :
