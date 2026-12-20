@@ -57,8 +57,14 @@ export default async function PlayerPage({
     notFound();
   }
 
-  const { tournament, playerMap, groups, groupMatches, knockoutMatches } =
-    overview;
+  const {
+    tournament,
+    isPaused,
+    playerMap,
+    groups,
+    groupMatches,
+    knockoutMatches,
+  } = overview;
   const playerGroup = groups.find((g) => g.id === player.groupId) ?? null;
   const standing =
     playerGroup?.standings.find((s) => s.playerId === player.id) ?? null;
@@ -103,7 +109,11 @@ export default async function PlayerPage({
             <ArrowLeftIcon className="h-3.5 w-3.5" />
             <span>{tournament.name}</span>
           </Link>
-          <TournamentStatusBadge status={tournament.status} compact />
+          <TournamentStatusBadge
+            status={tournament.status}
+            paused={isPaused}
+            compact
+          />
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -144,6 +154,14 @@ export default async function PlayerPage({
         </div>
       </section>
 
+      {isPaused && tournament.status !== "termine" ? (
+        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
+          <strong className="text-gold">Tournoi en pause</strong> — les
+          nouveaux matchs sont temporairement suspendus jusqu&apos;à la reprise
+          décidée par l&apos;organisateur.
+        </p>
+      ) : null}
+
       {/* Prochaine partie mise en avant */}
       {nextGameEntry ? (
         <section className="tdr-card border-gold-border bg-gradient-to-r from-card to-gold-soft/30 p-5 sm:p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between animate-reveal-delay-1">
@@ -180,7 +198,11 @@ export default async function PlayerPage({
               );
             })()}
           </div>
-          {nextGameEntry.game.lichessUrl ? (
+          {nextGameEntry.game.status === "creee" && isPaused ? (
+            <span className="inline-flex w-fit items-center rounded-md border border-gold-border bg-gold-soft px-4 py-2 text-xs font-medium text-gold">
+              En pause
+            </span>
+          ) : nextGameEntry.game.lichessUrl ? (
             <a
               href={nextGameEntry.game.lichessUrl}
               target="_blank"
@@ -303,6 +325,10 @@ export default async function PlayerPage({
                               <span className={`font-semibold ${outcome.toneClass}`}>
                                 {outcome.label}
                               </span>
+                            ) : g.status === "creee" && isPaused ? (
+                              <span className="font-medium text-gold">
+                                En pause
+                              </span>
                             ) : g.lichessUrl &&
                               (g.status === "creee" || g.status === "en_cours") ? (
                               <a
@@ -407,6 +433,10 @@ export default async function PlayerPage({
                           {game?.status === "terminee" ? (
                             <span className={`font-semibold ${outcome.toneClass}`}>
                               {outcome.label}
+                            </span>
+                          ) : game?.status === "creee" && isPaused ? (
+                            <span className="font-medium text-gold">
+                              En pause
                             </span>
                           ) : game?.lichessUrl &&
                             (game.status === "creee" ||

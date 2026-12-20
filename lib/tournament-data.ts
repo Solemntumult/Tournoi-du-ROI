@@ -1,6 +1,6 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { requireDb } from "@/db";
-import { games, groups, matches, players, tournaments } from "@/db/schema";
+import { games, groups, matches, players, syncStates, tournaments } from "@/db/schema";
 import {
   computeGroupStandings,
   rankBestThirds,
@@ -61,6 +61,7 @@ export interface LoadedGroupOverview {
 
 export interface TournamentOverview {
   tournament: typeof tournaments.$inferSelect;
+  isPaused: boolean;
   players: LoadedPlayer[];
   playerMap: Map<string, LoadedPlayer>;
   groups: LoadedGroupOverview[];
@@ -91,7 +92,7 @@ export async function loadTournamentOverview(
 
   if (!tournament) return null;
 
-  const [playerRows, groupRows, matchRows] = await Promise.all([
+  const [playerRows, groupRows, matchRows, pauseRows] = await Promise.all([
     db
       .select({
         id: players.id,
@@ -113,7 +114,13 @@ export async function loadTournamentOverview(
       .from(matches)
       .where(eq(matches.tournamentId, tournamentId))
       .orderBy(asc(matches.round), asc(matches.bracketSlot), asc(matches.createdAt)),
+    db
+      .select({ key: syncStates.key })
+      .from(syncStates)
+      .where(eq(syncStates.key, `pause:${tournamentId}`))
+      .limit(1),
   ]);
+  const isPaused = pauseRows.length > 0;
 
   const matchIds = matchRows.map((m) => m.id);
   const gameRows =
@@ -285,6 +292,7 @@ export async function loadTournamentOverview(
 
   return {
     tournament,
+    isPaused,
     players: playerRows,
     playerMap,
     groups: groupOverviews,

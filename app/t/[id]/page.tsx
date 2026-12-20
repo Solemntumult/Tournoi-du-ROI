@@ -54,6 +54,7 @@ export default async function TournamentPage({
 
   const {
     tournament,
+    isPaused,
     players,
     playerMap,
     groups,
@@ -204,7 +205,7 @@ export default async function TournamentPage({
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
-              <TournamentStatusBadge status={tournament.status} />
+              <TournamentStatusBadge status={tournament.status} paused={isPaused} />
               <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
                 <CalendarIcon className="h-3.5 w-3.5" />
                 <LocalDateTime
@@ -417,6 +418,16 @@ export default async function TournamentPage({
           </p>
         </div>
       </section>
+
+      {/* Bandeau de pause */}
+      {isPaused && !isFinished ? (
+        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink">
+          <strong className="text-gold">Tournoi en pause</strong> —
+          l&apos;organisateur a suspendu temporairement le lancement des
+          prochains matchs. Les parties déjà commencées peuvent se terminer ; la
+          suite reprendra dès la levée de la pause.
+        </p>
+      ) : null}
 
       {/* Bloc d'attente si tournoi complet et planifié dans le futur */}
       {isOpen && isFull && isScheduledFuture && startsAtIso ? (

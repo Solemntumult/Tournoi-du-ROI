@@ -63,8 +63,14 @@ export default async function TournamentMatchesPage({
     notFound();
   }
 
-  const { tournament, playerMap, groups, groupMatches, knockoutMatches } =
-    overview;
+  const {
+    tournament,
+    isPaused,
+    playerMap,
+    groups,
+    groupMatches,
+    knockoutMatches,
+  } = overview;
   const groupNameById = new Map(groups.map((g) => [g.id, g.name]));
   const syncEnabled =
     tournament.status === "poules" || tournament.status === "phase_finale";
@@ -86,7 +92,7 @@ export default async function TournamentMatchesPage({
       <section className="flex flex-col gap-5 border-b border-line pb-6 lg:flex-row lg:items-end lg:justify-between animate-reveal">
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-3">
-            <TournamentStatusBadge status={tournament.status} />
+            <TournamentStatusBadge status={tournament.status} paused={isPaused} />
           </div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
             Matchs — {tournament.name}
@@ -128,6 +134,15 @@ export default async function TournamentMatchesPage({
           </div>
         </nav>
       </section>
+
+      {isPaused && tournament.status !== "termine" ? (
+        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
+          <strong className="text-gold">Tournoi en pause</strong> — les
+          nouveaux défis sont temporairement suspendus. Les parties déjà en
+          cours peuvent se terminer normalement ; les liens à jouer redeviendront
+          actifs à la reprise.
+        </p>
+      ) : null}
 
       {/* Séries de phase finale */}
       {knockoutMatches.length > 0 ? (
@@ -248,6 +263,10 @@ export default async function TournamentMatchesPage({
                                     game.isArmageddon
                                   )}
                                 </span>
+                              ) : game.status === "creee" && isPaused ? (
+                                <span className="text-xs font-medium text-gold">
+                                  En pause
+                                </span>
                               ) : game.lichessUrl &&
                                 (game.status === "creee" ||
                                   game.status === "en_cours") ? (
@@ -339,8 +358,9 @@ export default async function TournamentMatchesPage({
                         </strong>{" "}
                         matchs terminés —{" "}
                         {isLastRound
-                          ? `la phase finale démarrera dès la fin du dernier match n°${roundNum}.`
-                          : `les matchs n°${roundNum + 1} démarreront dès la fin du dernier match n°${roundNum}.`}
+                          ? `la phase finale démarrera dès la fin du dernier match n°${roundNum}`
+                          : `les matchs n°${roundNum + 1} démarreront dès la fin du dernier match n°${roundNum}`}
+                        {isPaused ? " (après la reprise)." : "."}
                       </p>
                       <span className="font-medium text-gold tabular-nums">
                         {remainingCount}{" "}
@@ -484,6 +504,10 @@ export default async function TournamentMatchesPage({
                           {isFinished && scores ? (
                             <span className="text-xs font-medium text-ink-secondary tabular-nums">
                               {scores.label}
+                            </span>
+                          ) : game?.status === "creee" && isPaused ? (
+                            <span className="text-xs font-medium text-gold">
+                              Tournoi en pause — reprise prochaine.
                             </span>
                           ) : game?.lichessUrl &&
                             (game.status === "creee" ||

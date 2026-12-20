@@ -36,8 +36,152 @@ const MIN_SYNC_INTERVAL_MS = 15 * 1000;
 const LOCK_DURATION_MS = 25 * 1000;
 const RATE_LIMIT_WAIT_MS = 60 * 1000;
 
+export function getPauseKey(tournamentId: string): string {
+  return `pause:${tournamentId}`;
+}
+
+/**
+ * Indique si un tournoi est actuellement mis en pause par l'organisateur.
+ * Stocké en base dans `sync_state` (clé `pause:<uuid>`) pour rester sans état
+ * en mémoire sur Vercel et sans migration de schéma requise.
+ */
+export async function isTournamentPaused(tournamentId: string): Promise<boolean> {
+  const db = requireDb();
+  const [row] = await db
+    .select({ key: syncStates.key })
+    .from(syncStates)
+    .where(eq(syncStates.key, getPauseKey(tournamentId)))
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Retourne l'ensemble des identifiants de tournois actuellement en pause.
+ */
+export async function getPausedTournamentIds(
+  tournamentIds: readonly string[]
+): Promise<Set<string>> {
+  if (tournamentIds.length === 0) return new Set();
+  const db = requireDb();
+  const keys = tournamentIds.map((id) => getPauseKey(id));
+  const rows = await db
+    .select({ key: syncStates.key })
+    .from(syncStates)
+    .where(inArray(syncStates.key, keys));
+
+  const paused = new Set<string>();
+  for (const row of rows) {
+    if (row.key.startsWith("pause:")) {
+      paused.add(row.key.slice("pause:".length));
+    }
+  }
+  return paused;
+}
+
+/**
+ * Met un tournoi en pause ou le reprend de manière atomique et journalisée.
+ * Lors de la reprise, les défis expirés des matchs non terminés repassent en
+ * `a_creer` afin que de nouveaux liens Lichess soient créés automatiquement.
+ */
+export async function setTournamentPaused(
+  tournamentId: string,
+  paused: boolean,
+  reason?: string
+): Promise<{ paused: boolean; resetExpiredGames: number }> {
+  const db = requireDb();
+  const [tournament] = await db
+    .select({ id: tournaments.id, status: tournaments.status })
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament) {
+    throw new Error("Tournoi introuvable.");
+  }
+  if (tournament.status === "termine") {
+    throw new Error("Un tournoi terminé ne peut pas être mis en pause.");
+  }
+
+  const pauseKey = getPauseKey(tournamentId);
+  const now = new Date();
+  let resetExpiredGames = 0;
+
+  if (paused) {
+    const [existing] = await db
+      .select({ key: syncStates.key })
+      .from(syncStates)
+      .where(eq(syncStates.key, pauseKey))
+      .limit(1);
+
+    if (existing) {
+      await db
+        .update(syncStates)
+        .set({ updatedAt: now })
+        .where(eq(syncStates.key, pauseKey));
+    } else {
+      await db.insert(syncStates).values({
+        key: pauseKey,
+        updatedAt: now,
+      });
+    }
+  } else {
+    await db.delete(syncStates).where(eq(syncStates.key, pauseKey));
+
+    // Si la pause a duré assez longtemps pour faire expirer des défis non joués,
+    // on les remet en `a_creer` pour que la synchronisation recrée des liens frais.
+    const unfinishedMatches = await db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.tournamentId, tournamentId),
+          inArray(matches.status, ["a_jouer", "en_cours"])
+        )
+      );
+
+    if (unfinishedMatches.length > 0) {
+      const updated = await db
+        .update(games)
+        .set({
+          status: "a_creer",
+          lichessGameId: null,
+          lichessUrl: null,
+          lichessStatus: null,
+          expiresAt: null,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            inArray(
+              games.matchId,
+              unfinishedMatches.map((m) => m.id)
+            ),
+            eq(games.status, "expiree")
+          )
+        )
+        .returning({ id: games.id });
+      resetExpiredGames = updated.length;
+    }
+  }
+
+  await db.insert(auditLogs).values({
+    tournamentId,
+    action: paused ? "pause_tournament" : "resume_tournament",
+    entityType: "tournament",
+    entityId: tournamentId,
+    reason: reason?.trim() || null,
+    details: {
+      status: tournament.status,
+      resetExpiredGames,
+    },
+  });
+
+  return { paused, resetExpiredGames };
+}
+
 export interface SyncResult {
   synced: boolean;
+  paused?: boolean;
   reason?: string;
   checkedGames: number;
   updatedGames: number;
@@ -256,6 +400,12 @@ export async function drawTournamentGroups(
     };
   }
 
+  if (await isTournamentPaused(tournamentId)) {
+    throw new Error(
+      "Le tournoi est en pause. Reprenez-le avant de lancer le tirage des poules."
+    );
+  }
+
   const existingGroups = await db
     .select({ id: groups.id })
     .from(groups)
@@ -427,6 +577,11 @@ export async function openGroupRound(
   }
   if (tournament.status !== "poules") {
     throw new Error("Le tournoi n'est pas en phase de poules.");
+  }
+  if (await isTournamentPaused(tournamentId)) {
+    throw new Error(
+      "Le tournoi est en pause. Reprenez-le avant de lancer les prochains matchs."
+    );
   }
 
   const { maxRound } = await ensureGroupMatchesGenerated(tournamentId);
@@ -616,6 +771,11 @@ export async function startKnockoutPhase(tournamentId: string): Promise<{
   if (overview.tournament.status !== "poules") {
     throw new Error(
       "La phase finale ne peut être lancée qu'à l'issue de la phase de poules."
+    );
+  }
+  if (overview.isPaused) {
+    throw new Error(
+      "Le tournoi est en pause. Reprenez-le avant de lancer la phase finale."
     );
   }
   if (overview.knockoutMatches.length > 0) {
@@ -944,9 +1104,25 @@ export async function syncTournament(
       };
     }
 
+    const paused = await isTournamentPaused(tournamentId);
+
     // Lancement automatique si tous les joueurs prévus sont inscrits ET que
-    // l'heure de début planifiée (si définie) est atteinte.
+    // l'heure de début planifiée (si définie) est atteinte (sauf si en pause).
     if (tournament.status === "inscriptions") {
+      if (paused) {
+        await releaseSyncLock(lockKey);
+        return {
+          synced: true,
+          paused: true,
+          reason: "Tournoi en pause.",
+          checkedGames: 0,
+          updatedGames: 0,
+          createdChallenges: 0,
+          completedMatches: 0,
+          rateLimited: false,
+        };
+      }
+
       const startReached =
         !tournament.startsAt || tournament.startsAt.getTime() <= Date.now();
 
@@ -1156,6 +1332,26 @@ export async function syncTournament(
           completedMatches += 1;
         }
       }
+    }
+
+    // Si le tournoi est en pause, on enregistre bien les résultats des parties
+    // déjà commencées ci-dessus, mais on bloque toute création de nouveaux défis
+    // et tout passage au tour / à la phase suivante.
+    if (paused) {
+      await releaseSyncLock(
+        lockKey,
+        rateLimited ? { rateLimitedSeconds: 60 } : undefined
+      );
+      return {
+        synced: true,
+        paused: true,
+        reason: "Tournoi en pause.",
+        checkedGames,
+        updatedGames,
+        createdChallenges: 0,
+        completedMatches,
+        rateLimited,
+      };
     }
 
     // Progression automatique en poules (vagues simultanées toutes poules confondues) :

@@ -20,6 +20,8 @@ const uuidSchema = z.string().uuid();
 const ACTION_LABELS: Record<string, string> = {
   draw_groups: "Tirage des poules",
   start_knockout: "Lancement de la phase finale",
+  pause_tournament: "Mise en pause du tournoi",
+  resume_tournament: "Reprise du tournoi",
   manual_override: "Correction manuelle d'une partie",
 };
 

@@ -27,6 +27,7 @@ export interface AdminTournamentSummary {
   currentGroupRound: number;
   maxGroupRound: number;
   pendingGroupMatches: number;
+  isPaused: boolean;
   startsAt: string | null;
 }
 
@@ -345,6 +346,69 @@ export function AdminDashboard({
       setActionMessage({
         kind: "error",
         text: "Erreur réseau lors du lancement de la phase finale.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleTogglePause(tournament: AdminTournamentSummary) {
+    setActionMessage(null);
+    const nextPaused = !tournament.isPaused;
+    const confirmation = nextPaused
+      ? `Mettre « ${tournament.name} » en pause ? Les parties déjà lancées peuvent se terminer, mais aucun nouveau match ni tour suivant ne sera déclenché jusqu'à la reprise.`
+      : `Reprendre « ${tournament.name} » ? La synchronisation va vérifier les résultats et relancer la suite du tournoi (et recréer les liens expirés si besoin).`;
+
+    if (!window.confirm(confirmation)) return;
+
+    setBusyKey(`pause:${tournament.id}`);
+    try {
+      const response = await fetch(
+        `/api/admin/tournaments/${tournament.id}/pause`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paused: nextPaused }),
+        }
+      );
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        paused?: boolean;
+        resetExpiredGames?: number;
+        syncResult?: {
+          createdChallenges?: number;
+        } | null;
+      };
+
+      if (!response.ok) {
+        setActionMessage({
+          kind: "error",
+          text: payload.error ?? "Impossible de modifier l'état de pause.",
+        });
+        return;
+      }
+
+      if (payload.paused) {
+        setActionMessage({
+          kind: "ok",
+          text: `Tournoi « ${tournament.name} » mis en pause. Aucun nouveau match ne démarrera avant la reprise.`,
+          id: tournament.id,
+        });
+      } else {
+        const created = payload.syncResult?.createdChallenges ?? 0;
+        const reset = payload.resetExpiredGames ?? 0;
+        setActionMessage({
+          kind: "ok",
+          text: `Tournoi « ${tournament.name} » repris${reset > 0 ? ` (${reset} lien(s) expiré(s) réinitialisé(s))` : ""}${created > 0 ? ` — ${created} nouveau(x) défi(s) Lichess créé(s).` : "."}`,
+          id: tournament.id,
+        });
+      }
+      router.refresh();
+    } catch {
+      setActionMessage({
+        kind: "error",
+        text: "Erreur réseau lors du changement d'état de pause.",
       });
     } finally {
       setBusyKey(null);
@@ -750,15 +814,19 @@ export function AdminDashboard({
             {tournaments.map((tournament) => {
               const canDraw =
                 tournament.status === "inscriptions" &&
+                !tournament.isPaused &&
                 tournament.registeredCount >= tournament.groupCount * 2;
               const canOpenNextRound =
                 tournament.status === "poules" &&
+                !tournament.isPaused &&
                 (tournament.maxGroupRound === 0 ||
                   tournament.currentGroupRound < tournament.maxGroupRound);
               const canStartKnockout =
                 tournament.status === "poules" &&
+                !tournament.isPaused &&
                 tournament.maxGroupRound > 0 &&
                 tournament.pendingGroupMatches === 0;
+              const canPause = tournament.status !== "termine";
               const canSync =
                 tournament.status === "poules" ||
                 tournament.status === "phase_finale";
@@ -798,7 +866,11 @@ export function AdminDashboard({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <TournamentStatusBadge status={tournament.status} compact />
+                    <TournamentStatusBadge
+                      status={tournament.status}
+                      paused={tournament.isPaused}
+                      compact
+                    />
 
                     {tournament.status === "inscriptions" ? (
                       <>
@@ -846,6 +918,27 @@ export function AdminDashboard({
                         {busyKey === `ko:${tournament.id}`
                           ? "Lancement..."
                           : "Lancer phase finale"}
+                      </button>
+                    ) : null}
+
+                    {canPause ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === `pause:${tournament.id}`}
+                        onClick={() => handleTogglePause(tournament)}
+                        className={
+                          tournament.isPaused
+                            ? "tdr-btn-primary px-3 py-1.5 text-xs"
+                            : "inline-flex items-center justify-center rounded-md border border-gold-border bg-gold-soft px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/20 disabled:opacity-50 transition-colors"
+                        }
+                      >
+                        {busyKey === `pause:${tournament.id}`
+                          ? tournament.isPaused
+                            ? "Reprise..."
+                            : "Pause..."
+                          : tournament.isPaused
+                            ? "Reprendre"
+                            : "Mettre en pause"}
                       </button>
                     ) : null}
 

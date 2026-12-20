@@ -2,6 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { matches, players, tournaments } from "@/db/schema";
 import { isAdminAuthConfigured, isAdminAuthenticated } from "@/lib/auth";
+import { getPausedTournamentIds } from "@/lib/sync";
 import {
   AdminDashboard,
   type AdminTournamentSummary,
@@ -72,6 +73,10 @@ export default async function AdminPage() {
       ])
     );
 
+    const pausedIds = await getPausedTournamentIds(
+      tournamentRows.map((row) => row.id)
+    );
+
     items = tournamentRows.map((row) => {
       const stats = matchStatsByTournament.get(row.id);
       return {
@@ -80,6 +85,7 @@ export default async function AdminPage() {
         registeredCount: playerCountByTournament.get(row.id) ?? 0,
         maxGroupRound: stats?.maxGroupRound ?? 0,
         pendingGroupMatches: stats?.pendingGroupMatches ?? 0,
+        isPaused: pausedIds.has(row.id),
       };
     });
   }

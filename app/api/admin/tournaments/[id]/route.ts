@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { auditLogs, games, matches, tournaments } from "@/db/schema";
+import { auditLogs, games, matches, syncStates, tournaments } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { cancelChallenge } from "@/lib/lichess";
+import { getPauseKey } from "@/lib/sync";
 
 const uuidSchema = z.string().uuid();
 
@@ -76,6 +77,7 @@ export async function DELETE(
     }
   }
 
+  await db.delete(syncStates).where(eq(syncStates.key, getPauseKey(tournamentId)));
   await db.delete(tournaments).where(eq(tournaments.id, tournamentId));
 
   await db.insert(auditLogs).values({

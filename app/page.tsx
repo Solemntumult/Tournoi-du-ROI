@@ -2,6 +2,7 @@ import Link from "next/link";
 import { desc, eq, sql } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
 import { matches, players, tournaments } from "@/db/schema";
+import { getPausedTournamentIds } from "@/lib/sync";
 import {
   ArrowRightIcon,
   CalendarIcon,
@@ -19,6 +20,7 @@ interface TournamentCardItem {
   status: string;
   playerCount: number;
   registeredCount: number;
+  isPaused: boolean;
   startsAt: Date | null;
   createdAt: Date;
 }
@@ -81,9 +83,12 @@ async function loadHomeData(): Promise<{
       playerCounts.map((r) => [r.tournamentId, Number(r.count) || 0])
     );
 
+    const pausedIds = await getPausedTournamentIds(rows.map((r) => r.id));
+
     const items: TournamentCardItem[] = rows.map((row) => ({
       ...row,
       registeredCount: countByTournament.get(row.id) ?? 0,
+      isPaused: pausedIds.has(row.id),
     }));
 
     let champion: CurrentChampion | null = null;
@@ -198,7 +203,11 @@ export default async function HomePage() {
                 <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
                   Édition à la une
                 </span>
-                <TournamentStatusBadge status={featured.status} compact />
+                <TournamentStatusBadge
+                  status={featured.status}
+                  paused={featured.isPaused}
+                  compact
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -356,7 +365,11 @@ export default async function HomePage() {
                     <h3 className="font-display text-2xl font-semibold text-ink leading-snug group-hover:text-gold transition-colors">
                       {tournament.name}
                     </h3>
-                    <TournamentStatusBadge status={tournament.status} compact />
+                    <TournamentStatusBadge
+                      status={tournament.status}
+                      paused={tournament.isPaused}
+                      compact
+                    />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-secondary">

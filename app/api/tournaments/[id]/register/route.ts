@@ -9,7 +9,7 @@ import {
   fetchLichessUser,
 } from "@/lib/lichess";
 import { checkAndRecordRegistrationRateLimit } from "@/lib/rate-limit";
-import { drawTournamentGroups } from "@/lib/sync";
+import { drawTournamentGroups, isTournamentPaused } from "@/lib/sync";
 import { registerPlayerSchema } from "@/lib/tournament-rules";
 
 const uuidSchema = z.string().uuid();
@@ -205,6 +205,8 @@ export async function POST(
   if (totalAfterInsert.length >= tournament.playerCount) {
     if (tournament.startsAt && tournament.startsAt.getTime() > Date.now()) {
       waitingForStartAt = tournament.startsAt.toISOString();
+    } else if (await isTournamentPaused(tournamentId)) {
+      roundOpenError = "Le tournoi est actuellement en pause.";
     } else {
       try {
         const startResult = await drawTournamentGroups(tournamentId, {

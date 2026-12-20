@@ -27,10 +27,24 @@ const TOURNAMENT_BADGE_CONFIG: Record<
 export function TournamentStatusBadge({
   status,
   compact = false,
+  paused = false,
 }: {
   status: string;
   compact?: boolean;
+  paused?: boolean;
 }) {
+  if (paused && status !== "termine") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-border bg-gold-soft px-2.5 py-1 text-xs font-medium whitespace-nowrap text-gold">
+        <span
+          className="h-1.5 w-1.5 rounded-full bg-gold"
+          aria-hidden="true"
+        />
+        {compact ? "En pause" : "En pause"}
+      </span>
+    );
+  }
+
   const cfg = TOURNAMENT_BADGE_CONFIG[status] ?? {
     label: status,
     dotClass: "bg-ink-muted",
