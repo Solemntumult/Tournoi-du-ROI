@@ -5,8 +5,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   computeBracketPlan,
+  estimateGroupStageTiming,
   formatBracketSummary,
   formatClock,
+  getExtraQualifierLabel,
   getGroupBalanceWarning,
 } from "@/lib/tournament-rules";
 import { LocalDateTime } from "@/components/LocalDateTime";
@@ -78,6 +80,19 @@ export function AdminDashboard({
   const balanceWarning =
     Number.isFinite(playerCount) && Number.isFinite(groupCount) && groupCount > 0
       ? getGroupBalanceWarning(playerCount, groupCount)
+      : null;
+
+  const groupTiming =
+    Number.isFinite(playerCount) &&
+    Number.isFinite(groupCount) &&
+    Number.isFinite(clockMinutes) &&
+    Number.isFinite(clockIncrementSeconds)
+      ? estimateGroupStageTiming(
+          playerCount,
+          groupCount,
+          clockMinutes,
+          clockIncrementSeconds
+        )
       : null;
 
   async function handleLogout() {
@@ -176,7 +191,7 @@ export function AdminDashboard({
 
       setActionMessage({
         kind: "ok",
-        text: `Tirage des poules effectué pour « ${tournament.name} » — journée n°1 lancée (${payload.createdChallenges ?? 0} défis Lichess créés)${payload.roundOpenError ? `. Note : ${payload.roundOpenError}` : "."}`,
+        text: `Tirage des poules effectué pour « ${tournament.name} » — matchs n°1 lancés (${payload.createdChallenges ?? 0} défis Lichess créés)${payload.roundOpenError ? `. Note : ${payload.roundOpenError}` : "."}`,
         id: tournament.id,
       });
       router.refresh();
@@ -195,7 +210,7 @@ export function AdminDashboard({
     const nextRound = tournament.currentGroupRound + 1;
     if (
       !window.confirm(
-        `Ouvrir la journée ${nextRound} et créer tous les défis Lichess correspondants pour « ${tournament.name} » ?`
+        `Lancer tous les matchs n°${nextRound} (toutes poules confondues) et créer les défis Lichess correspondants pour « ${tournament.name} » ?`
       )
     ) {
       return;
@@ -221,21 +236,21 @@ export function AdminDashboard({
       if (!response.ok) {
         setActionMessage({
           kind: "error",
-          text: payload.error ?? "Impossible d'ouvrir la journée.",
+          text: payload.error ?? "Impossible de lancer les matchs.",
         });
         return;
       }
 
       setActionMessage({
         kind: "ok",
-        text: `Journée n°${payload.round} ouverte (${payload.createdChallenges ?? 0} défis Lichess créés).`,
+        text: `Matchs n°${payload.round} lancés (${payload.createdChallenges ?? 0} défis Lichess créés).`,
         id: tournament.id,
       });
       router.refresh();
     } catch {
       setActionMessage({
         kind: "error",
-        text: "Erreur réseau lors de l'ouverture de la journée.",
+        text: "Erreur réseau lors du lancement des matchs.",
       });
     } finally {
       setBusyKey(null);
@@ -316,9 +331,13 @@ export function AdminDashboard({
         return;
       }
 
+      const extraLabel = getExtraQualifierLabel(
+        tournament.qualifiersPerGroup,
+        "short"
+      );
       setActionMessage({
         kind: "ok",
-        text: `Phase finale lancée (${payload.bracketSize} qualifiés${payload.bestThirdsCount ? ` dont ${payload.bestThirdsCount} meilleurs 3e` : ""}, ${payload.createdChallenges ?? 0} défis créés).`,
+        text: `Phase finale lancée (${payload.bracketSize} qualifiés${payload.bestThirdsCount ? ` dont ${payload.bestThirdsCount} meilleurs ${extraLabel}` : ""}, ${payload.createdChallenges ?? 0} défis créés).`,
         id: tournament.id,
       });
       router.refresh();
@@ -400,8 +419,8 @@ export function AdminDashboard({
           </h2>
           <p className="text-xs text-ink-secondary">
             N doit être pair. Si G × Q n&apos;est pas une puissance de 2 (2, 4,
-            8 ou 16), le système complète avec les meilleurs 3e lorsqu&apos;il y
-            a suffisamment de poules.
+            8 ou 16), le système complète avec les meilleurs repêchés
+            lorsqu&apos;il y a suffisamment de poules et de joueurs.
           </p>
         </div>
 
@@ -592,7 +611,7 @@ export function AdminDashboard({
                 htmlFor="round-window"
                 className="block text-xs font-medium text-ink-secondary"
               >
-                Fenêtre journée (h)
+                Expiration défi (h)
               </label>
               <input
                 id="round-window"
@@ -646,6 +665,19 @@ export function AdminDashboard({
             <p className={bracketPlan?.valid ? "text-ink" : "text-loss"}>
               Phase finale : {bracketSummary}
             </p>
+            {groupTiming ? (
+              <p className="text-ink-secondary">
+                Poules simultanées : {groupTiming.totalRounds} séries de matchs
+                ({groupTiming.matchesPerRound} matchs lancés en même temps par
+                série
+                {groupTiming.hasByePerRound ? ", 1 repos par poule impaire" : ""}
+                ) · Durée max estimée :{" "}
+                <strong className="text-ink">
+                  {groupTiming.maxDurationLabel}
+                </strong>
+                .
+              </p>
+            ) : null}
             {balanceWarning ? (
               <p className="text-gold">{balanceWarning}</p>
             ) : null}
@@ -754,7 +786,7 @@ export function AdminDashboard({
                       )}
                       {tournament.status === "poules" &&
                       tournament.maxGroupRound > 0
-                        ? ` · Journée ${tournament.currentGroupRound}/${tournament.maxGroupRound}`
+                        ? ` · Match n°${tournament.currentGroupRound}/${tournament.maxGroupRound}`
                         : ""}
                     </p>
                     {tournament.startsAt ? (
@@ -800,7 +832,7 @@ export function AdminDashboard({
                       >
                         {busyKey === `round:${tournament.id}`
                           ? "Création défis..."
-                          : `Ouvrir journée ${tournament.currentGroupRound + 1}`}
+                          : `Lancer match n°${tournament.currentGroupRound + 1}`}
                       </button>
                     ) : null}
 

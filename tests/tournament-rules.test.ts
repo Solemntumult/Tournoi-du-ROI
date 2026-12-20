@@ -3,7 +3,10 @@ import {
   computeBracketPlan,
   computeGroupSizes,
   createTournamentSchema,
+  estimateGroupStageTiming,
   formatBracketSummary,
+  formatDurationMinutes,
+  getExtraQualifierLabel,
   getGroupBalanceWarning,
   registerPlayerSchema,
 } from "@/lib/tournament-rules";
@@ -135,6 +138,66 @@ describe("validation de création de tournoi", () => {
       startsAt: "pas-une-date",
     });
     expect(badDate.success).toBe(false);
+  });
+
+  it("gère 14 joueurs en 2 poules de 7 avec Q=3 (8 qualifiés : 6 directs + 2 meilleurs 4e)", () => {
+    const plan = computeBracketPlan(14, 2, 3);
+    expect(plan).toEqual({
+      directQualifiers: 6,
+      bestExtraNeeded: 2,
+      targetBracketSize: 8,
+      valid: true,
+      reason: null,
+    });
+    expect(getExtraQualifierLabel(2, "short")).toBe("3e");
+    expect(getExtraQualifierLabel(2, "plural")).toBe("troisièmes");
+    expect(getExtraQualifierLabel(3, "short")).toBe("4e");
+    expect(getExtraQualifierLabel(3, "plural")).toBe("4e");
+    expect(formatBracketSummary(14, 2, 3)).toContain("2 meilleurs 4e");
+  });
+});
+
+describe("estimation de durée des vagues simultanées", () => {
+  it("calcule exactement la durée max en 10+0 sans incrément", () => {
+    expect(formatDurationMinutes(40)).toBe("40 min");
+    expect(formatDurationMinutes(100)).toBe("1h40");
+    expect(formatDurationMinutes(140)).toBe("2h20");
+
+    // 14 joueurs, 2 poules de 7 (impaires) -> 7 séries × 20 min = 2h20
+    expect(estimateGroupStageTiming(14, 2, 10, 0)).toEqual({
+      groupSizes: [7, 7],
+      maxGroupSize: 7,
+      totalRounds: 7,
+      matchesPerRound: 6,
+      hasByePerRound: true,
+      baseMinutesPerRound: 20,
+      baseTotalMinutes: 140,
+      hasIncrement: false,
+      maxDurationLabel: "2h20",
+    });
+
+    // 12 joueurs, 2 poules de 6 -> 5 séries × 20 min = 1h40
+    expect(estimateGroupStageTiming(12, 2, 10, 0)).toEqual({
+      groupSizes: [6, 6],
+      maxGroupSize: 6,
+      totalRounds: 5,
+      matchesPerRound: 6,
+      hasByePerRound: false,
+      baseMinutesPerRound: 20,
+      baseTotalMinutes: 100,
+      hasIncrement: false,
+      maxDurationLabel: "1h40",
+    });
+
+    // 20 joueurs, 4 poules de 5 -> 5 séries × 20 min = 1h40
+    expect(estimateGroupStageTiming(20, 4, 10, 0)?.maxDurationLabel).toBe(
+      "1h40"
+    );
+
+    // Avec incrément
+    expect(estimateGroupStageTiming(14, 2, 10, 5)?.maxDurationLabel).toBe(
+      "2h20 + incrément"
+    );
   });
 });
 

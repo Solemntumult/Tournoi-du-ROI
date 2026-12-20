@@ -272,4 +272,49 @@ describe("simulation de bout en bout", () => {
     expect(res.tree.filter((m) => m.phase === "quart")).toHaveLength(4);
     expect(res.championId).toBeTruthy();
   });
+
+  it("exécute un tournoi à 14 joueurs (2 poules de 7, Q=3 -> 8 qualifiés en quarts)", () => {
+    const res = runSimulatedTournament({
+      playerCount: 14,
+      groupCount: 2,
+      qualifiersPerGroup: 3,
+      expectedBracketSize: 8,
+      expectedBestThirds: 2,
+      seed: 404,
+    });
+
+    expect(res.totalGroupMatches).toBe(42); // 2 * (7*6/2)
+    const quarters = res.tree.filter((m) => m.phase === "quart");
+    expect(quarters).toHaveLength(4);
+    // Chaque quart croise la poule A et la poule B.
+    for (const q of quarters) {
+      expect(q.playerA?.groupId).not.toBe(q.playerB?.groupId);
+    }
+    expect(res.championId).toBeTruthy();
+  });
+
+  it("aligne les séries simultanées des 2 poules de 7 (6 matchs par série sur 7 séries)", () => {
+    const players = makePlayers(14);
+    const drawn = drawGroups(players, 2, createDeterministicRng(7));
+    const schedules = drawn.map((g) => generateRoundRobinSchedule(g.players));
+
+    expect(schedules[0]!.totalRounds).toBe(7);
+    expect(schedules[1]!.totalRounds).toBe(7);
+
+    for (let round = 1; round <= 7; round += 1) {
+      const roundMatchesAllGroups = schedules.flatMap(
+        (s) => s.rounds.find((r) => r.round === round)?.pairings ?? []
+      );
+      expect(roundMatchesAllGroups).toHaveLength(6); // 3 en poule A + 3 en poule B
+
+      // Aucun joueur ne joue deux fois dans la même série simultanée.
+      const seen = new Set<string>();
+      for (const pairing of roundMatchesAllGroups) {
+        expect(seen.has(pairing.white.id)).toBe(false);
+        expect(seen.has(pairing.black.id)).toBe(false);
+        seen.add(pairing.white.id);
+        seen.add(pairing.black.id);
+      }
+    }
+  });
 });

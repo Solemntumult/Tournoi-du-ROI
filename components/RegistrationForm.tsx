@@ -95,7 +95,7 @@ export function RegistrationForm({
         {autoStartInfo?.autoStarted ? (
           <p className="text-sm text-ink-secondary">
             Tous les joueurs sont inscrits : le tirage des poules et les matchs
-            de la journée n°1 ont été lancés automatiquement
+            n°1 (toutes poules confondues) ont été lancés automatiquement
             {autoStartInfo.createdChallenges > 0
               ? ` (${autoStartInfo.createdChallenges} défis Lichess créés).`
               : "."}

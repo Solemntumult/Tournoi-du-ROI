@@ -69,7 +69,7 @@ export default async function TournamentMatchesPage({
   const syncEnabled =
     tournament.status === "poules" || tournament.status === "phase_finale";
 
-  // Journées triées : journée courante en premier.
+  // Séries triées : série en cours en premier.
   const roundNumbers = Array.from(
     new Set(groupMatches.map((m) => m.round))
   ).sort((a, b) => {
@@ -285,6 +285,18 @@ export default async function TournamentMatchesPage({
         <section className="space-y-8 animate-reveal-delay-2">
           {roundNumbers.map((roundNum) => {
             const roundItems = groupMatches.filter((m) => m.round === roundNum);
+            const finishedCount = roundItems.filter(
+              (m) => m.status === "termine" || m.status === "annule"
+            ).length;
+            const totalCount = roundItems.length;
+            const allRoundFinished =
+              totalCount > 0 && finishedCount === totalCount;
+            const remainingCount = totalCount - finishedCount;
+            const progressPct =
+              totalCount > 0
+                ? Math.round((finishedCount / totalCount) * 100)
+                : 0;
+            const isLastRound = roundNum >= overview.maxGroupRound;
             const isCurrent =
               tournament.status === "poules" &&
               roundNum === tournament.currentGroupRound;
@@ -292,19 +304,57 @@ export default async function TournamentMatchesPage({
             return (
               <div key={roundNum} className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-                  <h2 className="font-display text-2xl font-semibold text-ink">
-                    Phase des poules — Journée {roundNum}
-                  </h2>
-                  {isCurrent ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-win-border bg-win-soft px-2.5 py-0.5 text-xs font-medium text-win">
+                  <div className="space-y-0.5">
+                    <h2 className="font-display text-2xl font-semibold text-ink">
+                      Phase des poules — Match n°{roundNum}
+                    </h2>
+                    {groups.length > 1 ? (
+                      <p className="text-xs text-ink-muted">
+                        Tous les matchs n°{roundNum} ({groups.length} poules)
+                        sont lancés en même temps.
+                      </p>
+                    ) : null}
+                  </div>
+                  {isCurrent && !allRoundFinished ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-win-border bg-win-soft px-2.5 py-0.5 text-xs font-medium text-win tabular-nums">
                       <span
                         className="h-1.5 w-1.5 rounded-full bg-win"
                         aria-hidden="true"
                       />
-                      Journée en cours
+                      En cours · {finishedCount}/{totalCount}
+                    </span>
+                  ) : allRoundFinished ? (
+                    <span className="inline-flex items-center rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-secondary tabular-nums">
+                      Terminé · {finishedCount}/{totalCount}
                     </span>
                   ) : null}
                 </div>
+
+                {isCurrent && !allRoundFinished ? (
+                  <div className="rounded-lg border border-gold-border bg-gold-soft/50 px-4 py-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <p className="text-ink">
+                        <strong className="font-semibold tabular-nums">
+                          {finishedCount} / {totalCount}
+                        </strong>{" "}
+                        matchs terminés —{" "}
+                        {isLastRound
+                          ? `la phase finale démarrera dès la fin du dernier match n°${roundNum}.`
+                          : `les matchs n°${roundNum + 1} démarreront dès la fin du dernier match n°${roundNum}.`}
+                      </p>
+                      <span className="font-medium text-gold tabular-nums">
+                        {remainingCount}{" "}
+                        {remainingCount > 1 ? "restants" : "restant"}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-card">
+                      <div
+                        className="h-full rounded-full bg-win transition-all duration-300"
+                        style={{ width: `${Math.min(100, progressPct)}%` }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="grid gap-4 md:grid-cols-2">
                   {roundItems.map((match) => {
@@ -451,7 +501,7 @@ export default async function TournamentMatchesPage({
                             </a>
                           ) : (
                             <span className="text-xs text-ink-muted">
-                              Lien disponible à l&apos;ouverture de la journée.
+                              Lien disponible au lancement des matchs n°{roundNum}.
                             </span>
                           )}
                         </div>
@@ -466,7 +516,7 @@ export default async function TournamentMatchesPage({
       ) : knockoutMatches.length === 0 ? (
         <div className="tdr-card p-8 text-center text-sm text-ink-secondary">
           Aucun match programmé pour le moment. Les liens Lichess apparaîtront
-          dès l&apos;ouverture de la première journée.
+          dès le lancement des premiers matchs (toutes poules confondues).
         </div>
       ) : null}
     </div>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isDatabaseConfigured } from "@/db";
 import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
+import { getExtraQualifierLabel } from "@/lib/tournament-rules";
 import { AutoSync } from "@/components/AutoSync";
 import { ArrowLeftIcon, ExternalLinkIcon } from "@/components/ChessIcons";
 import {
@@ -131,7 +132,8 @@ export default async function PlayerPage({
             ) : null}
             {isBestThird ? (
               <span className="rounded-full border border-gold-border bg-gold-soft px-3 py-1 font-medium text-gold">
-                Qualifié (meilleur 3e)
+                Qualifié (meilleur{" "}
+                {getExtraQualifierLabel(tournament.qualifiersPerGroup, "short")})
               </span>
             ) : isQualified && playerGroup?.isComplete ? (
               <span className="rounded-full border border-win-border bg-win-soft px-3 py-1 font-medium text-win">
@@ -151,7 +153,7 @@ export default async function PlayerPage({
             </p>
             <p className="font-display text-2xl font-semibold text-ink">
               {nextGameEntry.match.phase === "poule"
-                ? `Phase des poules — Journée ${nextGameEntry.match.round}`
+                ? `Phase des poules — Match n°${nextGameEntry.match.round}`
                 : `${PHASE_LABELS[nextGameEntry.match.phase] ?? nextGameEntry.match.phase} — ${
                     nextGameEntry.game.isArmageddon
                       ? "Armageddon"
@@ -346,7 +348,7 @@ export default async function PlayerPage({
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead className="border-b border-line bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                   <tr>
-                    <th className="px-4 py-3">Journée</th>
+                    <th className="px-4 py-3">Match</th>
                     <th className="px-4 py-3">Adversaire</th>
                     <th className="px-4 py-3">Couleur</th>
                     <th className="px-4 py-3 text-right">Statut / Résultat</th>

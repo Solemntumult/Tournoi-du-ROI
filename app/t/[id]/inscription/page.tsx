@@ -112,8 +112,8 @@ export default async function RegistrationPage({
           ) : (
             <p>
               Ce tournoi est complet ({tournament.playerCount} joueurs
-              inscrits). Le lancement automatique des poules et de la journée
-              n°1 est en cours.
+              inscrits). Le lancement automatique des poules et des premiers
+              matchs (toutes poules) est en cours.
             </p>
           )}
           <Link

@@ -226,7 +226,7 @@ export interface DrawTournamentResult {
 /**
  * Effectue le tirage aléatoire des poules de manière atomique et idempotente,
  * ferme les inscriptions, génère le calendrier round-robin et lance aussitôt
- * les défis Lichess de la journée n°1.
+ * tous les matchs n°1 (toutes poules confondues) sur Lichess.
  */
 export async function drawTournamentGroups(
   tournamentId: string,
@@ -364,7 +364,7 @@ export async function drawTournamentGroups(
     },
   });
 
-  // Génère immédiatement le calendrier et ouvre la journée n°1 sur Lichess.
+  // Génère immédiatement le calendrier et lance tous les matchs n°1 (toutes poules) sur Lichess.
   let createdChallenges = 0;
   let rateLimited = false;
   let roundOpenError: string | null = null;
@@ -401,8 +401,9 @@ export async function drawTournamentGroups(
 }
 
 /**
- * Ouvre une journée de la phase de poules et crée séquentiellement
- * les défis Lichess correspondants.
+ * Lance simultanément tous les matchs de numéro `requestedRound` (toutes poules
+ * confondues) et crée séquentiellement les défis Lichess correspondants
+ * pour respecter les limites de débit de l'API Lichess.
  */
 export async function openGroupRound(
   tournamentId: string,
@@ -433,7 +434,7 @@ export async function openGroupRound(
 
   if (targetRound < 1 || targetRound > maxRound) {
     throw new Error(
-      `Numéro de journée invalide (${targetRound}). Journées disponibles : 1 à ${maxRound}.`
+      `Numéro de tour invalide (${targetRound}). Matchs disponibles : 1 à ${maxRound}.`
     );
   }
 
@@ -446,7 +447,8 @@ export async function openGroupRound(
         eq(matches.phase, "poule"),
         eq(matches.round, targetRound)
       )
-    );
+    )
+    .orderBy(asc(matches.bracketSlot), asc(matches.createdAt));
 
   if (roundMatches.length === 0) {
     return {
@@ -458,10 +460,15 @@ export async function openGroupRound(
   }
 
   const matchIds = roundMatches.map((m) => m.id);
-  const roundGames = await db
+  const matchOrder = new Map(matchIds.map((id, idx) => [id, idx]));
+  const roundGamesRaw = await db
     .select()
     .from(games)
     .where(inArray(games.matchId, matchIds));
+  const roundGames = [...roundGamesRaw].sort(
+    (a, b) =>
+      (matchOrder.get(a.matchId) ?? 0) - (matchOrder.get(b.matchId) ?? 0)
+  );
 
   const playerRows = await db
     .select()
@@ -1151,10 +1158,10 @@ export async function syncTournament(
       }
     }
 
-    // Progression automatique en poules :
-    // - ouvre la journée 1 si le tirage vient d'être fait
-    // - complète les défis manquants de la journée courante (ex. après un 429)
-    // - ouvre la journée suivante dès que tous les matchs de la journée sont terminés
+    // Progression automatique en poules (vagues simultanées toutes poules confondues) :
+    // - lance tous les matchs n°1 si le tirage vient d'être fait
+    // - complète les défis manquants du tour courant (ex. après un 429)
+    // - lance tous les matchs n°(k+1) dès que tous les matchs n°k (de toutes les poules) sont terminés
     // - lance automatiquement la phase finale dès le dernier match de poule terminé
     //   (sauf égalité non départagée à la limite de qualification).
     if (tournament.status === "poules") {

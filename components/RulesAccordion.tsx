@@ -99,11 +99,13 @@ export function RulesAccordion({
 
             <div className="space-y-1 sm:col-span-2 lg:col-span-3">
               <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                Fenêtre par journée
+                Déroulement des poules
               </dt>
               <dd className="text-ink tabular-nums">
-                {roundWindowHours} heures pour disputer les défis ouverts sur
-                Lichess
+                Tous les matchs n°1 (toutes poules confondues) sont lancés en
+                même temps, puis tous les matchs n°2 dès la fin de la série
+                précédente, et ainsi de suite. Chaque défi Lichess reste valide{" "}
+                {roundWindowHours} heures.
               </dd>
             </div>
           </dl>

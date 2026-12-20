@@ -8,6 +8,7 @@ import {
   computeBracketPlan,
   formatBracketSummary,
   formatClock,
+  getExtraQualifierLabel,
   getGroupBalanceWarning,
   isScheduledInFuture,
 } from "@/lib/tournament-rules";
@@ -517,7 +518,11 @@ export default async function TournamentPage({
                                 </Link>
                                 {isBestThird ? (
                                   <span className="rounded border border-gold-border bg-gold-soft px-1.5 py-0.5 text-[10px] font-semibold text-gold">
-                                    3e Q
+                                    {getExtraQualifierLabel(
+                                      tournament.qualifiersPerGroup,
+                                      "short"
+                                    )}{" "}
+                                    Q
                                   </span>
                                 ) : isQualified && group.isComplete ? (
                                   <span className="rounded border border-win-border bg-win-soft px-1.5 py-0.5 text-[10px] font-semibold text-win">
@@ -560,7 +565,11 @@ export default async function TournamentPage({
             <div className="tdr-card overflow-hidden">
               <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-3">
                 <h3 className="font-display text-xl font-semibold text-ink">
-                  Meilleurs troisièmes
+                  Meilleurs{" "}
+                  {getExtraQualifierLabel(
+                    tournament.qualifiersPerGroup,
+                    "plural"
+                  )}
                 </h3>
                 <span className="text-xs text-gold tabular-nums">
                   {plan.bestExtraNeeded} qualifié(s)

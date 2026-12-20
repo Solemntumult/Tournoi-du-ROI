@@ -28,6 +28,97 @@ export function isAllowedBracketSize(size: number): boolean {
   return (POWER_OF_TWO_TARGETS as readonly number[]).includes(size);
 }
 
+export interface GroupStageTimingEstimate {
+  groupSizes: number[];
+  maxGroupSize: number;
+  totalRounds: number;
+  matchesPerRound: number;
+  hasByePerRound: boolean;
+  baseMinutesPerRound: number;
+  baseTotalMinutes: number;
+  hasIncrement: boolean;
+  maxDurationLabel: string;
+}
+
+/**
+ * Formate une durée en minutes sous forme lisible (ex: "1h40", "2h20", "40 min").
+ */
+export function formatDurationMinutes(totalMinutes: number): string {
+  const rounded = Math.max(0, Math.round(totalMinutes));
+  if (rounded < 60) {
+    return `${rounded} min`;
+  }
+  const hours = Math.floor(rounded / 60);
+  const minutes = rounded % 60;
+  return `${hours}h${String(minutes).padStart(2, "0")}`;
+}
+
+/**
+ * Estime la durée maximale de la phase de poules lorsque tous les matchs
+ * de même numéro (toutes poules confondues) sont lancés simultanément.
+ */
+export function estimateGroupStageTiming(
+  playerCount: number,
+  groupCount: number,
+  clockMinutes: number,
+  clockIncrementSeconds: number
+): GroupStageTimingEstimate | null {
+  if (
+    !Number.isFinite(playerCount) ||
+    !Number.isFinite(groupCount) ||
+    !Number.isFinite(clockMinutes) ||
+    !Number.isFinite(clockIncrementSeconds) ||
+    groupCount <= 0 ||
+    playerCount < groupCount ||
+    clockMinutes <= 0 ||
+    clockIncrementSeconds < 0
+  ) {
+    return null;
+  }
+
+  const groupSizes = computeGroupSizes(playerCount, groupCount);
+  const maxGroupSize = Math.max(...groupSizes);
+  if (maxGroupSize < 2) return null;
+
+  const totalRounds = maxGroupSize % 2 === 0 ? maxGroupSize - 1 : maxGroupSize;
+  const matchesPerRound = groupSizes.reduce(
+    (sum, size) => sum + Math.floor(size / 2),
+    0
+  );
+  const hasByePerRound = groupSizes.some((size) => size % 2 === 1);
+  const baseMinutesPerRound = clockMinutes * 2;
+  const baseTotalMinutes = totalRounds * baseMinutesPerRound;
+  const hasIncrement = clockIncrementSeconds > 0;
+  const baseLabel = formatDurationMinutes(baseTotalMinutes);
+
+  return {
+    groupSizes,
+    maxGroupSize,
+    totalRounds,
+    matchesPerRound,
+    hasByePerRound,
+    baseMinutesPerRound,
+    baseTotalMinutes,
+    hasIncrement,
+    maxDurationLabel: hasIncrement ? `${baseLabel} + incrément` : baseLabel,
+  };
+}
+
+/**
+ * Retourne le libellé des repêchés (Q+1)-ièmes : ex. "3e"/"troisièmes" si Q=2,
+ * "4e" si Q=3.
+ */
+export function getExtraQualifierLabel(
+  qualifiersPerGroup: number,
+  style: "short" | "plural" = "short"
+): string {
+  const rank = qualifiersPerGroup + 1;
+  if (style === "plural") {
+    return rank === 3 ? "troisièmes" : `${rank}e`;
+  }
+  return `${rank}e`;
+}
+
 /**
  * Calcule le plan de qualification vers la phase finale :
  * - qualifiés directs : G × Q
@@ -86,8 +177,7 @@ export function computeBracketPlan(
     };
   }
 
-  const rankLabel =
-    qualifiersPerGroup === 2 ? "troisièmes" : `${qualifiersPerGroup + 1}e`;
+  const rankLabel = getExtraQualifierLabel(qualifiersPerGroup, "plural");
 
   if (minGroupSize < qualifiersPerGroup + 1) {
     return {
@@ -254,8 +344,7 @@ export function formatBracketSummary(
   if (plan.bestExtraNeeded === 0) {
     return `${plan.targetBracketSize} qualifiés directs (${groupCount} × ${qualifiersPerGroup}).`;
   }
-  const rankLabel =
-    qualifiersPerGroup === 2 ? "meilleurs 3e" : `meilleurs ${qualifiersPerGroup + 1}e`;
+  const rankLabel = `meilleurs ${getExtraQualifierLabel(qualifiersPerGroup, "short")}`;
   return `${plan.targetBracketSize} qualifiés : ${plan.directQualifiers} directs (${groupCount} × ${qualifiersPerGroup}) + ${plan.bestExtraNeeded} ${rankLabel}.`;
 }
 

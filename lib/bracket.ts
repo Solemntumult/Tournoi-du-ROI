@@ -1,5 +1,5 @@
 import { rankBestThirds, type StandingRow } from "./standings";
-import { computeBracketPlan } from "./tournament-rules";
+import { computeBracketPlan, getExtraQualifierLabel } from "./tournament-rules";
 
 export type KnockoutPhase = "huitieme" | "quart" | "demi" | "finale";
 
@@ -121,8 +121,9 @@ export function selectQualifiers(
     const rankedThirds = rankBestThirds(standingsWithNames, qualifiersPerGroup);
     const selectedThirds = rankedThirds.slice(0, plan.bestExtraNeeded);
     if (selectedThirds.length < plan.bestExtraNeeded) {
+      const rankLabel = getExtraQualifierLabel(qualifiersPerGroup, "plural");
       throw new Error(
-        `Impossible de sélectionner ${plan.bestExtraNeeded} meilleurs troisièmes.`
+        `Impossible de sélectionner ${plan.bestExtraNeeded} meilleurs ${rankLabel}.`
       );
     }
     for (const third of selectedThirds) {
