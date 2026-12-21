@@ -4,7 +4,7 @@
  * pendant au moins 5 minutes consécutives, le joueur absent est déclaré forfait.
  */
 
-export const NO_SHOW_FORFEIT_MS = 5 * 60 * 1000;
+export const NO_SHOW_FORFEIT_MS = 1 * 60 * 1000;
 
 export type AbsentSide = "white" | "black";
 
