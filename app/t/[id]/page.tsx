@@ -18,6 +18,7 @@ import { CalendarIcon, CrownIcon } from "@/components/ChessIcons";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { LocalDateTime } from "@/components/LocalDateTime";
 import { RulesAccordion } from "@/components/RulesAccordion";
+import { TempoCountdown } from "@/components/TempoCountdown";
 import { TournamentStatusBadge } from "@/components/StatusBadge";
 
 export const dynamic = "force-dynamic";
@@ -426,6 +427,18 @@ export default async function TournamentPage({
           l&apos;organisateur a suspendu temporairement le lancement des
           prochains matchs. Les parties déjà commencées peuvent se terminer ; la
           suite reprendra dès la levée de la pause.
+        </p>
+      ) : null}
+
+      {!isPaused && !isFinished && overview.tempo ? (
+        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink">
+          <strong className="text-gold">Temps de repos</strong> —{" "}
+          <TempoCountdown
+            tournamentId={tournament.id}
+            resumeAtIso={overview.tempo.resumeAtIso}
+            serverNowIso={overview.tempo.serverNowIso}
+            message={overview.tempo.message}
+          />
         </p>
       ) : null}
 

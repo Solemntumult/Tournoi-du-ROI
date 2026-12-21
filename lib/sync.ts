@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { requireDb } from "@/db";
 import {
   auditLogs,
@@ -36,6 +36,13 @@ import {
   getSeriesGameColors,
 } from "./series";
 import { hasBlockingQualificationTie } from "./standings";
+import {
+  computeTempoPlan,
+  getTempoKey,
+  getTempoPrefix,
+  type TempoMatchInput,
+  type TempoPlan,
+} from "./tempo";
 import { loadTournamentOverview } from "./tournament-data";
 import { computeBracketPlan } from "./tournament-rules";
 
@@ -45,6 +52,22 @@ const RATE_LIMIT_WAIT_MS = 60 * 1000;
 
 export function getPauseKey(tournamentId: string): string {
   return `pause:${tournamentId}`;
+}
+
+/**
+ * Supprime les clés de tempo (pauses de repos) d'un tournoi.
+ */
+async function clearTempoRows(tournamentId: string): Promise<void> {
+  const db = requireDb();
+  const rows = await db
+    .select({ key: syncStates.key })
+    .from(syncStates)
+    .where(like(syncStates.key, `${getTempoPrefix(tournamentId)}%`));
+  if (rows.length > 0) {
+    await db
+      .delete(syncStates)
+      .where(inArray(syncStates.key, rows.map((r) => r.key)));
+  }
 }
 
 /**
@@ -713,6 +736,8 @@ export async function openGroupRound(
       .where(eq(tournaments.id, tournamentId));
   }
 
+  await clearTempoRows(tournamentId);
+
   return { round: targetRound, createdChallenges, skippedAlreadyCreated, rateLimited };
 }
 
@@ -880,6 +905,8 @@ export async function startKnockoutPhase(tournamentId: string): Promise<{
     }
   }
 
+  await clearTempoRows(tournamentId);
+
   await db.insert(auditLogs).values({
     tournamentId,
     action: "start_knockout",
@@ -903,15 +930,126 @@ export async function startKnockoutPhase(tournamentId: string): Promise<{
 }
 
 /**
- * Met à jour l'état d'une série de phase finale après une synchronisation :
- * - arrêt anticipé & annulation des parties ouvertes restantes
- * - création séquentielle de la partie 2, 3 ou Armageddon
- * - promotion du vainqueur vers le tour suivant (et création de la partie 1)
- * - clôture du tournoi après la finale
+ * Charge l'état résumé des matchs et parties d'un tournoi pour le calcul du tempo.
  */
-async function advanceKnockoutMatches(
-  tournamentId: string
-): Promise<{ createdChallenges: number; completedMatches: number; rateLimited: boolean }> {
+async function loadTempoMatches(tournamentId: string): Promise<TempoMatchInput[]> {
+  const db = requireDb();
+  const matchRows = await db
+    .select()
+    .from(matches)
+    .where(eq(matches.tournamentId, tournamentId));
+  const matchIds = matchRows.map((m) => m.id);
+  const gameRows =
+    matchIds.length > 0
+      ? await db.select().from(games).where(inArray(games.matchId, matchIds))
+      : [];
+
+  const gamesByMatch = new Map<string, TempoMatchInput["games"]>();
+  for (const g of gameRows) {
+    const list = gamesByMatch.get(g.matchId) ?? [];
+    list.push({
+      gameNumber: g.gameNumber,
+      isArmageddon: g.isArmageddon,
+      whitePlayerId: g.whitePlayerId,
+      blackPlayerId: g.blackPlayerId,
+      status: g.status,
+      result: g.result,
+    });
+    gamesByMatch.set(g.matchId, list);
+  }
+
+  return matchRows.map((m) => ({
+    id: m.id,
+    phase: m.phase,
+    round: m.round,
+    status: m.status,
+    playerAId: m.playerAId,
+    playerBId: m.playerBId,
+    games: gamesByMatch.get(m.id) ?? [],
+  }));
+}
+
+/**
+ * Détermine si une pause de repos est en cours pour le tournoi et la démarre
+ * le cas échéant (stockée en base dans `sync_state`, clé `tempo:<id>:<signature>`).
+ * - aucune pause applicable : nettoie les clés de temporésiduelles
+ * - pause nouvelle : enregistre l'échéance et bloque la progression
+ * - pause en cours : bloque la progression
+ * - pause écoulée : laisse la progression se faire (sans redémarrer de pause)
+ */
+async function evaluateTempoGate(
+  tournamentId: string,
+  now: Date = new Date()
+): Promise<{ blocked: boolean; plan: TempoPlan | null }> {
+  const db = requireDb();
+  const prefix = getTempoPrefix(tournamentId);
+
+  const [[tournament], tempoRows] = await Promise.all([
+    db
+      .select({
+        status: tournaments.status,
+        currentGroupRound: tournaments.currentGroupRound,
+      })
+      .from(tournaments)
+      .where(eq(tournaments.id, tournamentId))
+      .limit(1),
+    db
+      .select()
+      .from(syncStates)
+      .where(like(syncStates.key, `${prefix}%`)),
+  ]);
+
+  if (!tournament) return { blocked: false, plan: null };
+
+  const plan = computeTempoPlan({
+    tournamentStatus: tournament.status,
+    currentGroupRound: tournament.currentGroupRound,
+    matches: await loadTempoMatches(tournamentId),
+  });
+
+  if (!plan) {
+    if (tempoRows.length > 0) {
+      await db
+        .delete(syncStates)
+        .where(inArray(syncStates.key, tempoRows.map((r) => r.key)));
+    }
+    return { blocked: false, plan: null };
+  }
+
+  const targetKey = getTempoKey(tournamentId, plan.signature);
+  const staleKeys = tempoRows
+    .filter((r) => r.key !== targetKey)
+    .map((r) => r.key);
+  if (staleKeys.length > 0) {
+    await db.delete(syncStates).where(inArray(syncStates.key, staleKeys));
+  }
+
+  const existing = tempoRows.find((r) => r.key === targetKey);
+  if (!existing) {
+    const deadline = new Date(now.getTime() + plan.durationMs);
+    await db.insert(syncStates).values({
+      key: targetKey,
+      lockedUntil: deadline,
+      updatedAt: now,
+    });
+    return { blocked: true, plan };
+  }
+
+  if (existing.lockedUntil && existing.lockedUntil.getTime() > now.getTime()) {
+    return { blocked: true, plan };
+  }
+
+  return { blocked: false, plan };
+}
+
+/**
+ * Clôture les séries de phase finale terminee : annule les parties ouvertes
+ * restantes (arrêt anticipé), promeut les vainqueurs et clôt le tournoi
+ * après la finale. Ne crée aucun nouveau défi (voir createKnockoutChallenges).
+ */
+async function finalizeKnockoutMatches(tournamentId: string): Promise<{
+  completedMatches: number;
+}> {
   const db = requireDb();
 
   const [tournament] = await db
@@ -921,7 +1059,130 @@ async function advanceKnockoutMatches(
     .limit(1);
 
   if (!tournament || tournament.status !== "phase_finale") {
-    return { createdChallenges: 0, completedMatches: 0, rateLimited: false };
+    return { completedMatches: 0 };
+  }
+
+  const allMatches = await db
+    .select()
+    .from(matches)
+    .where(eq(matches.tournamentId, tournamentId));
+
+  const knockoutMatches = allMatches.filter((m) => m.phase !== "poule");
+  const matchMap = new Map(knockoutMatches.map((m) => [m.id, m]));
+
+  const kIds = knockoutMatches.map((m) => m.id);
+  const allGames =
+    kIds.length > 0
+      ? await db
+          .select()
+          .from(games)
+          .where(inArray(games.matchId, kIds))
+          .orderBy(asc(games.gameNumber))
+      : [];
+
+  const phaseOrder: Record<string, number> = {
+    seizieme: 1,
+    huitieme: 2,
+    quart: 3,
+    demi: 4,
+    finale: 5,
+    armageddon: 6,
+  };
+  const orderedKnockout = [...knockoutMatches].sort(
+    (a, b) => (phaseOrder[a.phase] ?? 99) - (phaseOrder[b.phase] ?? 99)
+  );
+
+  let completedMatches = 0;
+
+  for (const match of orderedKnockout) {
+    if (match.status === "termine" || match.status === "annule") continue;
+    if (!match.playerAId || !match.playerBId) continue;
+
+    const matchGames = allGames.filter((g) => g.matchId === match.id);
+    const evaluation = evaluateSeries(
+      matchGames,
+      match.playerAId,
+      match.playerBId
+    );
+
+    if (!evaluation.isComplete || !evaluation.winnerId) continue;
+
+    // Annule toute partie ouverte résiduelle (arrêt anticipé).
+    for (const g of matchGames) {
+      if (g.status === "creee" && g.lichessGameId) {
+        try {
+          await cancelChallenge(g.lichessGameId);
+        } catch {
+          // Best effort : ne bloque pas la clôture de la série.
+        }
+        await db
+          .update(games)
+          .set({ status: "annulee", updatedAt: new Date() })
+          .where(eq(games.id, g.id));
+      }
+    }
+
+    await db
+      .update(matches)
+      .set({
+        status: "termine",
+        winnerId: evaluation.winnerId,
+        updatedAt: new Date(),
+      })
+      .where(eq(matches.id, match.id));
+
+    completedMatches += 1;
+
+    if (match.nextMatchId && match.nextMatchSlot) {
+      const nextUpdate =
+        match.nextMatchSlot === "a"
+          ? { playerAId: evaluation.winnerId, updatedAt: new Date() }
+          : { playerBId: evaluation.winnerId, updatedAt: new Date() };
+
+      await db
+        .update(matches)
+        .set(nextUpdate)
+        .where(eq(matches.id, match.nextMatchId));
+
+      const nextMatch = matchMap.get(match.nextMatchId);
+      if (nextMatch) {
+        if (match.nextMatchSlot === "a") {
+          nextMatch.playerAId = evaluation.winnerId;
+        } else {
+          nextMatch.playerBId = evaluation.winnerId;
+        }
+      }
+    } else if (match.phase === "finale") {
+      await db
+        .update(tournaments)
+        .set({ status: "termine", updatedAt: new Date() })
+        .where(eq(tournaments.id, tournamentId));
+    }
+  }
+
+  return { completedMatches };
+}
+
+/**
+ * Crée les défis Lichess manquants des séries de phase finale (partie 2, 3
+ * ou Armageddon). Quand `blocked` est vrai (pause de repos active), seuls
+ * les Armageddon sont créés : ils ne prennent jamais de pause.
+ */
+async function createKnockoutChallenges(
+  tournamentId: string,
+  options?: { blocked?: boolean }
+): Promise<{ createdChallenges: number; rateLimited: boolean }> {
+  const db = requireDb();
+  const blocked = options?.blocked ?? false;
+
+  const [tournament] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament || tournament.status !== "phase_finale") {
+    return { createdChallenges: 0, rateLimited: false };
   }
 
   const [allMatches, playerRows] = await Promise.all([
@@ -937,7 +1198,6 @@ async function advanceKnockoutMatches(
 
   const knockoutMatches = allMatches.filter((m) => m.phase !== "poule");
   const playerMap = new Map(playerRows.map((p) => [p.id, p]));
-  const matchMap = new Map(knockoutMatches.map((m) => [m.id, m]));
 
   const kIds = knockoutMatches.map((m) => m.id);
   const allGames =
@@ -949,8 +1209,6 @@ async function advanceKnockoutMatches(
           .orderBy(asc(games.gameNumber))
       : [];
 
-  // Parcours dans l'ordre topologique (du premier tour jusqu'à la finale) afin
-  // que le vainqueur promu déclenche aussitôt la création de la partie 1 suivante.
   const phaseOrder: Record<string, number> = {
     seizieme: 1,
     huitieme: 2,
@@ -964,7 +1222,6 @@ async function advanceKnockoutMatches(
   );
 
   let createdChallenges = 0;
-  let completedMatches = 0;
   let rateLimited = false;
 
   for (const match of orderedKnockout) {
@@ -978,114 +1235,65 @@ async function advanceKnockoutMatches(
       match.playerBId
     );
 
-    if (evaluation.isComplete && evaluation.winnerId) {
-      // Annule toute partie ouverte résiduelle (arrêt anticipé).
-      for (const g of matchGames) {
-        if (g.status === "creee" && g.lichessGameId) {
-          try {
-            await cancelChallenge(g.lichessGameId);
-          } catch {
-            // Best effort : ne bloque pas la clôture de la série.
-          }
-          await db
-            .update(games)
-            .set({ status: "annulee", updatedAt: new Date() })
-            .where(eq(games.id, g.id));
-        }
-      }
+    if (evaluation.isComplete) continue;
 
-      await db
-        .update(matches)
-        .set({
-          status: "termine",
-          winnerId: evaluation.winnerId,
-          updatedAt: new Date(),
-        })
-        .where(eq(matches.id, match.id));
-
-      completedMatches += 1;
-
-      if (match.nextMatchId && match.nextMatchSlot) {
-        const nextUpdate =
-          match.nextMatchSlot === "a"
-            ? { playerAId: evaluation.winnerId, updatedAt: new Date() }
-            : { playerBId: evaluation.winnerId, updatedAt: new Date() };
-
-        await db
-          .update(matches)
-          .set(nextUpdate)
-          .where(eq(matches.id, match.nextMatchId));
-
-        const nextMatch = matchMap.get(match.nextMatchId);
-        if (nextMatch) {
-          if (match.nextMatchSlot === "a") {
-            nextMatch.playerAId = evaluation.winnerId;
-          } else {
-            nextMatch.playerBId = evaluation.winnerId;
-          }
-        }
-      } else if (match.phase === "finale") {
-        await db
-          .update(tournaments)
-          .set({ status: "termine", updatedAt: new Date() })
-          .where(eq(tournaments.id, tournamentId));
-      }
-
+    if (
+      evaluation.nextAction !== "create_game_1" &&
+      evaluation.nextAction !== "create_game_2" &&
+      evaluation.nextAction !== "create_game_3" &&
+      evaluation.nextAction !== "create_armageddon"
+    ) {
       continue;
     }
 
+    const nextGameNumber =
+      evaluation.nextAction === "create_game_1"
+        ? 1
+        : evaluation.nextAction === "create_game_2"
+          ? 2
+          : evaluation.nextAction === "create_game_3"
+            ? 3
+            : 4;
+    const isArmageddon = evaluation.nextAction === "create_armageddon";
+
+    // Pause de repos active : on ne crée pas les parties régulières.
+    // L'Armageddon n'attend jamais.
+    if (blocked && !isArmageddon) continue;
     if (rateLimited) continue;
 
-    if (
-      evaluation.nextAction === "create_game_1" ||
-      evaluation.nextAction === "create_game_2" ||
-      evaluation.nextAction === "create_game_3" ||
-      evaluation.nextAction === "create_armageddon"
-    ) {
-      const nextGameNumber =
-        evaluation.nextAction === "create_game_1"
-          ? 1
-          : evaluation.nextAction === "create_game_2"
-            ? 2
-            : evaluation.nextAction === "create_game_3"
-              ? 3
-              : 4;
-      const isArmageddon = evaluation.nextAction === "create_armageddon";
+    // Evite tout doublon en cas d'appels concurrents.
+    const alreadyExists = matchGames.some(
+      (g) => g.gameNumber === nextGameNumber
+    );
+    if (alreadyExists) continue;
 
-      // Evite tout doublon en cas d'appels concurrents.
-      const alreadyExists = matchGames.some(
-        (g) => g.gameNumber === nextGameNumber
-      );
-      if (alreadyExists) continue;
-
-      try {
-        const ok = await createKnockoutGameChallenge({
-          tournament,
-          match,
-          gameNumber: nextGameNumber,
-          isArmageddon,
-          playerMap,
-        });
-        if (ok) createdChallenges += 1;
-      } catch (err) {
-        if (err instanceof LichessRateLimitError) {
-          rateLimited = true;
-        } else {
-          throw err;
-        }
+    try {
+      const ok = await createKnockoutGameChallenge({
+        tournament,
+        match,
+        gameNumber: nextGameNumber,
+        isArmageddon,
+        playerMap,
+      });
+      if (ok) createdChallenges += 1;
+    } catch (err) {
+      if (err instanceof LichessRateLimitError) {
+        rateLimited = true;
+      } else {
+        throw err;
       }
     }
   }
 
-  return { createdChallenges, completedMatches, rateLimited };
+  return { createdChallenges, rateLimited };
 }
 
 /**
  * Vérifie la présence sur Lichess pour toutes les parties créées (`creee`)
  * non encore démarrées :
  * - si un joueur est en ligne et son adversaire hors ligne, démarre (ou conserve)
- *   un délai de 5 minutes en base (`sync_state`, clé `noshow:<gameId>:<side>`).
- * - si les 5 minutes sont écoulées avec le même joueur toujours absent, le
+ *   un délai de 1 minute en base (`sync_state`, clé `noshow:<gameId>:<side>`).
+ * - si la minute est écoulée avec le même joueur toujours absent, le
  *   déclare forfait automatiquement et libère aussitôt la suite du tournoi.
  * - si les deux joueurs sont en ligne ou tous deux hors ligne, efface le délai.
  */
@@ -1295,7 +1503,7 @@ async function processNoShowForfeits(
       action: "auto_forfeit",
       entityType: "game",
       entityId: game.id,
-      reason: `Forfait automatique : @${absentPlayer.lichessUsernameDisplay} hors ligne pendant 5 minutes alors que @${presentPlayer.lichessUsernameDisplay} était en ligne.`,
+      reason: `Forfait automatique : @${absentPlayer.lichessUsernameDisplay} hors ligne pendant 1 minute alors que @${presentPlayer.lichessUsernameDisplay} était en ligne.`,
       details: {
         matchId: game.matchId,
         phase: parentMatch?.phase ?? null,
@@ -1304,7 +1512,7 @@ async function processNoShowForfeits(
         winnerSide: decision.winnerSide,
         absentUsername: absentPlayer.lichessUsernameDisplay,
         presentUsername: presentPlayer.lichessUsernameDisplay,
-        waitedMinutes: 5,
+        waitedMinutes: 1,
       },
     });
   }
@@ -1612,7 +1820,7 @@ export async function syncTournament(
       };
     }
 
-    // Détection d'absence (5 min) : si un joueur est hors ligne alors que son
+    // Détection d'absence (1 min) : si un joueur est hors ligne alors que son
     // adversaire est en ligne sur Lichess, il est déclaré forfait afin de ne
     // pas bloquer l'ensemble du tournoi.
     if (
@@ -1628,7 +1836,7 @@ export async function syncTournament(
     // Progression automatique en poules (vagues simultanées toutes poules confondues) :
     // - lance tous les matchs n°1 si le tirage vient d'être fait
     // - complète les défis manquants du tour courant (ex. après un 429)
-    // - lance tous les matchs n°(k+1) dès que tous les matchs n°k (de toutes les poules) sont terminés
+    // - respecte le tempo : 2 min 30 entre deux journées, 5 min avant la phase finale
     // - lance automatiquement la phase finale dès le dernier match de poule terminé
     //   (sauf égalité non départagée à la limite de qualification).
     if (tournament.status === "poules") {
@@ -1673,12 +1881,15 @@ export async function syncTournament(
           );
 
         if (currentRoundDone && tournament.currentGroupRound < maxRound && !rateLimited) {
-          const opened = await openGroupRound(
-            tournamentId,
-            tournament.currentGroupRound + 1
-          );
-          createdChallenges += opened.createdChallenges;
-          if (opened.rateLimited) rateLimited = true;
+          const gate = await evaluateTempoGate(tournamentId);
+          if (!gate.blocked) {
+            const opened = await openGroupRound(
+              tournamentId,
+              tournament.currentGroupRound + 1
+            );
+            createdChallenges += opened.createdChallenges;
+            if (opened.rateLimited) rateLimited = true;
+          }
         } else if (
           currentRoundDone &&
           tournament.currentGroupRound >= maxRound &&
@@ -1703,9 +1914,12 @@ export async function syncTournament(
                 plan.bestExtraNeeded
               );
               if (plan.valid && !blockedByTie) {
-                const ko = await startKnockoutPhase(tournamentId);
-                createdChallenges += ko.createdChallenges;
-                if (ko.rateLimited) rateLimited = true;
+                const gate = await evaluateTempoGate(tournamentId);
+                if (!gate.blocked) {
+                  const ko = await startKnockoutPhase(tournamentId);
+                  createdChallenges += ko.createdChallenges;
+                  if (ko.rateLimited) rateLimited = true;
+                }
               }
             }
           }
@@ -1713,12 +1927,22 @@ export async function syncTournament(
       }
     }
 
-    // Progression automatique en phase finale (partie 2, 3, arrêt anticipé, Armageddon).
+    // Progression automatique en phase finale : clôture des séries, puis
+    // création des parties suivantes en respectant le tempo (1 min entre les
+    // parties d'une confrontation, 2 min 30 entre deux tours, aucune pause
+    // pour l'Armageddon).
     if (tournament.status === "phase_finale") {
-      const kResult = await advanceKnockoutMatches(tournamentId);
-      createdChallenges += kResult.createdChallenges;
-      completedMatches += kResult.completedMatches;
-      if (kResult.rateLimited) rateLimited = true;
+      const finalized = await finalizeKnockoutMatches(tournamentId);
+      completedMatches += finalized.completedMatches;
+
+      const gate = await evaluateTempoGate(tournamentId);
+      if (!rateLimited) {
+        const kResult = await createKnockoutChallenges(tournamentId, {
+          blocked: gate.blocked,
+        });
+        createdChallenges += kResult.createdChallenges;
+        if (kResult.rateLimited) rateLimited = true;
+      }
     }
 
     await releaseSyncLock(lockKey, rateLimited ? { rateLimitedSeconds: 60 } : undefined);

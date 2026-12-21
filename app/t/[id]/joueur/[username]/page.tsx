@@ -6,6 +6,7 @@ import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
 import { getExtraQualifierLabel } from "@/lib/tournament-rules";
 import { AutoSync } from "@/components/AutoSync";
+import { TempoCountdown } from "@/components/TempoCountdown";
 import { ArrowLeftIcon, ExternalLinkIcon } from "@/components/ChessIcons";
 import {
   GameStatusBadge,
@@ -161,6 +162,18 @@ export default async function PlayerPage({
           <strong className="text-gold">Tournoi en pause</strong> — les
           nouveaux matchs sont temporairement suspendus jusqu&apos;à la reprise
           décidée par l&apos;organisateur.
+        </p>
+      ) : null}
+
+      {!isPaused && tournament.status !== "termine" && overview.tempo ? (
+        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
+          <strong className="text-gold">Temps de repos</strong> —{" "}
+          <TempoCountdown
+            tournamentId={tournament.id}
+            resumeAtIso={overview.tempo.resumeAtIso}
+            serverNowIso={overview.tempo.serverNowIso}
+            message={overview.tempo.message}
+          />
         </p>
       ) : null}
 

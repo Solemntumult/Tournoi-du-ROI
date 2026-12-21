@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, like } from "drizzle-orm";
 import { requireDb } from "@/db";
 import { games, groups, matches, players, syncStates, tournaments } from "@/db/schema";
 import {
@@ -10,6 +10,12 @@ import {
 import { computeBracketPlan } from "./tournament-rules";
 import { evaluateSeries, type SeriesEvaluation } from "./series";
 import { getNoShowKeysForGame, parseNoShowKey } from "./no-show";
+import {
+  describeTempoSignature,
+  getTempoPrefix,
+  parseTempoKey,
+  type TempoKind,
+} from "./tempo";
 
 export interface LoadedGameNoShow {
   absentSide: "white" | "black";
@@ -66,9 +72,18 @@ export interface LoadedGroupOverview {
   isComplete: boolean;
 }
 
+export interface LoadedTempo {
+  signature: string;
+  kind: TempoKind;
+  message: string;
+  resumeAtIso: string;
+  serverNowIso: string;
+}
+
 export interface TournamentOverview {
   tournament: typeof tournaments.$inferSelect;
   isPaused: boolean;
+  tempo: LoadedTempo | null;
   players: LoadedPlayer[];
   playerMap: Map<string, LoadedPlayer>;
   groups: LoadedGroupOverview[];
@@ -99,7 +114,7 @@ export async function loadTournamentOverview(
 
   if (!tournament) return null;
 
-  const [playerRows, groupRows, matchRows, pauseRows] = await Promise.all([
+  const [playerRows, groupRows, matchRows, pauseRows, tempoRows] = await Promise.all([
     db
       .select({
         id: players.id,
@@ -126,8 +141,30 @@ export async function loadTournamentOverview(
       .from(syncStates)
       .where(eq(syncStates.key, `pause:${tournamentId}`))
       .limit(1),
+    db
+      .select({ key: syncStates.key, lockedUntil: syncStates.lockedUntil })
+      .from(syncStates)
+      .where(like(syncStates.key, `${getTempoPrefix(tournamentId)}%`)),
   ]);
   const isPaused = pauseRows.length > 0;
+
+  const now = new Date();
+  let tempo: LoadedTempo | null = null;
+  for (const row of tempoRows) {
+    if (!row.lockedUntil || row.lockedUntil.getTime() <= now.getTime()) continue;
+    const parsed = parseTempoKey(row.key);
+    if (!parsed) continue;
+    const description = describeTempoSignature(parsed.signature);
+    if (!description) continue;
+    tempo = {
+      signature: parsed.signature,
+      kind: description.kind,
+      message: description.message,
+      resumeAtIso: row.lockedUntil.toISOString(),
+      serverNowIso: now.toISOString(),
+    };
+    break;
+  }
 
   const matchIds = matchRows.map((m) => m.id);
   const gameRows =
@@ -323,6 +360,7 @@ export async function loadTournamentOverview(
   return {
     tournament,
     isPaused,
+    tempo,
     players: playerRows,
     playerMap,
     groups: groupOverviews,

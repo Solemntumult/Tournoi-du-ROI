@@ -106,7 +106,7 @@ export function RulesAccordion({
                 même temps, puis tous les matchs n°2 dès la fin de la série
                 précédente, et ainsi de suite. Chaque défi Lichess reste valide{" "}
                 {roundWindowHours} heures. Si un joueur reste hors ligne sur
-                Lichess pendant 5 minutes alors que son adversaire est en ligne,
+                Lichess pendant 1 minute alors que son adversaire est en ligne,
                 il est déclaré forfait automatiquement afin de ne pas bloquer le
                 tournoi.
               </dd>

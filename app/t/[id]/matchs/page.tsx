@@ -5,6 +5,7 @@ import { isDatabaseConfigured } from "@/db";
 import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
 import { AutoSync } from "@/components/AutoSync";
+import { TempoCountdown } from "@/components/TempoCountdown";
 import { CrownIcon, ExternalLinkIcon } from "@/components/ChessIcons";
 import {
   GameStatusBadge,
@@ -150,6 +151,18 @@ export default async function TournamentMatchesPage({
           nouveaux défis sont temporairement suspendus. Les parties déjà en
           cours peuvent se terminer normalement ; les liens à jouer redeviendront
           actifs à la reprise.
+        </p>
+      ) : null}
+
+      {!isPaused && overview.tempo ? (
+        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
+          <strong className="text-gold">Temps de repos</strong> —{" "}
+          <TempoCountdown
+            tournamentId={tournament.id}
+            resumeAtIso={overview.tempo.resumeAtIso}
+            serverNowIso={overview.tempo.serverNowIso}
+            message={overview.tempo.message}
+          />
         </p>
       ) : null}
 
@@ -535,7 +548,7 @@ export default async function TournamentMatchesPage({
                               {scores.label}
                               {game?.lichessStatus === "forfeit" ? (
                                 <span className="ml-1.5 text-loss">
-                                  · Forfait (absence 5 min)
+                                  · Forfait (absence 1 min)
                                 </span>
                               ) : null}
                             </span>

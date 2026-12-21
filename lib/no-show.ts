@@ -1,7 +1,7 @@
 /**
  * Logique pure de gestion du forfait automatique pour absence (no-show).
  * Si un joueur est hors ligne sur Lichess alors que son adversaire est en ligne
- * pendant au moins 5 minutes consécutives, le joueur absent est déclaré forfait.
+ * pendant au moins 1 minute consécutive, le joueur absent est déclaré forfait.
  */
 
 export const NO_SHOW_FORFEIT_MS = 1 * 60 * 1000;

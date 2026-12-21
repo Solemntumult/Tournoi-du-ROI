@@ -7,7 +7,7 @@ import {
   parseNoShowKey,
 } from "@/lib/no-show";
 
-describe("gestion du forfait automatique (absence 5 minutes)", () => {
+describe("gestion du forfait automatique (absence 1 minute)", () => {
   const t0 = 1_700_000_000_000;
 
   it("encode et décode les clés sync_state noshow", () => {
@@ -24,7 +24,7 @@ describe("gestion du forfait automatique (absence 5 minutes)", () => {
     expect(parseNoShowKey("pause:abc-123")).toBeNull();
   });
 
-  it("démarre le compteur de 5 minutes quand un seul joueur est en ligne", () => {
+  it("démarre le compteur de 1 minute quand un seul joueur est en ligne", () => {
     const res = evaluateNoShow({
       whiteOnline: true,
       blackOnline: false,
@@ -39,14 +39,14 @@ describe("gestion du forfait automatique (absence 5 minutes)", () => {
     });
   });
 
-  it("conserve le compteur tant que les 5 minutes ne sont pas écoulées", () => {
+  it("conserve le compteur tant que la minute n'est pas écoulée", () => {
     const deadline = t0 + NO_SHOW_FORFEIT_MS;
     const res = evaluateNoShow({
       whiteOnline: true,
       blackOnline: false,
       existingAbsentSide: "black",
       existingDeadlineMs: deadline,
-      nowMs: t0 + 4 * 60 * 1000,
+      nowMs: t0 + 30 * 1000,
     });
     expect(res).toEqual({
       action: "keep",
@@ -55,7 +55,7 @@ describe("gestion du forfait automatique (absence 5 minutes)", () => {
     });
   });
 
-  it("déclare forfait le joueur absent après 5 minutes d'attente", () => {
+  it("déclare forfait le joueur absent après 1 minute d'attente", () => {
     const deadline = t0 + NO_SHOW_FORFEIT_MS;
     const res = evaluateNoShow({
       whiteOnline: false,
