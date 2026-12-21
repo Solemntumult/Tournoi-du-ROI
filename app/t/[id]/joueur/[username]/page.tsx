@@ -6,8 +6,11 @@ import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
 import { getExtraQualifierLabel } from "@/lib/tournament-rules";
 import { AutoSync } from "@/components/AutoSync";
+import { ForfeitNotifier } from "@/components/ForfeitNotifier";
+import { LichessGameLink } from "@/components/LichessGameLink";
+import { NoShowCountdown } from "@/components/NoShowCountdown";
 import { TempoCountdown } from "@/components/TempoCountdown";
-import { ArrowLeftIcon, ExternalLinkIcon } from "@/components/ChessIcons";
+import { ArrowLeftIcon, CrownIcon } from "@/components/ChessIcons";
 import {
   GameStatusBadge,
   TournamentStatusBadge,
@@ -92,12 +95,26 @@ export default async function PlayerPage({
     );
   const nextGameEntry = activeGames[0] ?? null;
 
+  const myWaitingGames = [...myKnockoutMatches, ...myGroupMatches].flatMap((m) =>
+    m.games.filter((g) => g.status === "creee")
+  );
+  const hasWaitingGames = myWaitingGames.length > 0;
+  const noShowDeadlinesIso = myWaitingGames
+    .map((g) => g.noShow?.deadlineIso)
+    .filter((iso): iso is string => Boolean(iso));
+
   const syncEnabled =
     tournament.status === "poules" || tournament.status === "phase_finale";
 
   return (
     <div className="space-y-8">
-      <AutoSync tournamentId={tournament.id} enabled={syncEnabled} />
+      <AutoSync
+        tournamentId={tournament.id}
+        enabled={syncEnabled}
+        hasWaitingGames={hasWaitingGames}
+        noShowDeadlinesIso={noShowDeadlinesIso}
+        serverNowIso={overview.serverNowIso}
+      />
 
       <section className="space-y-4 border-b border-line pb-6 animate-reveal">
         <div className="flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
@@ -157,6 +174,29 @@ export default async function PlayerPage({
         </div>
       </section>
 
+      {tournament.status === "termine" ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-border bg-gold-soft px-4 py-3 text-sm animate-reveal">
+          <span className="inline-flex items-center gap-2 font-medium text-ink">
+            <CrownIcon className="h-4 w-4 text-gold" />
+            <span>Ce tournoi est terminé.</span>
+          </span>
+          <Link
+            href={`/t/${tournament.id}`}
+            className="tdr-btn-primary px-3.5 py-1.5 text-xs"
+          >
+            Voir la page de victoire
+          </Link>
+        </div>
+      ) : null}
+
+      <ForfeitNotifier
+        tournamentId={tournament.id}
+        forfeitedGames={overview.forfeitedGames}
+        currentPlayerId={player.id}
+        hasWaitingGames={hasWaitingGames}
+        showWaitingTip={syncEnabled && !isPaused}
+      />
+
       {isPaused && tournament.status !== "termine" ? (
         <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
           <strong className="text-gold">Tournoi en pause</strong> — les
@@ -199,17 +239,36 @@ export default async function PlayerPage({
                 ? nextGameEntry.game.blackPlayerId
                 : nextGameEntry.game.whitePlayerId;
               const opp = playerMap.get(oppId);
+              const absentOpponent =
+                !isPaused &&
+                nextGameEntry.game.status === "creee" &&
+                nextGameEntry.game.noShow &&
+                ((isWhite && nextGameEntry.game.noShow.absentSide === "black") ||
+                  (!isWhite && nextGameEntry.game.noShow.absentSide === "white"));
+
               return (
-                <p className="text-sm text-ink-secondary">
-                  Adversaire :{" "}
-                  <strong className="text-ink">
-                    {opp?.displayName ?? "?"}
-                  </strong>{" "}
-                  · Couleur :{" "}
-                  <strong className="text-ink">
-                    {isWhite ? "Blancs" : "Noirs"}
-                  </strong>
-                </p>
+                <div className="space-y-1">
+                  <p className="text-sm text-ink-secondary">
+                    Adversaire :{" "}
+                    <strong className="text-ink">
+                      {opp?.displayName ?? "?"}
+                    </strong>{" "}
+                    · Couleur :{" "}
+                    <strong className="text-ink">
+                      {isWhite ? "Blancs" : "Noirs"}
+                    </strong>
+                  </p>
+                  {absentOpponent && nextGameEntry.game.noShow ? (
+                    <p className="text-xs font-medium text-gold tabular-nums">
+                      Adversaire hors ligne sur Lichess — victoire par forfait{" "}
+                      <NoShowCountdown
+                        deadlineIso={nextGameEntry.game.noShow.deadlineIso}
+                        serverNowIso={overview.serverNowIso}
+                      />
+                      .
+                    </p>
+                  ) : null}
+                </div>
               );
             })()}
           </div>
@@ -218,21 +277,18 @@ export default async function PlayerPage({
               En pause
             </span>
           ) : nextGameEntry.game.lichessUrl ? (
-            <a
+            <LichessGameLink
+              tournamentId={tournament.id}
+              gameId={nextGameEntry.game.id}
               href={nextGameEntry.game.lichessUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              label={getGameActionLabel(
+                nextGameEntry.match.phase,
+                nextGameEntry.game.status,
+                nextGameEntry.game.isArmageddon
+              )}
               className="tdr-btn-primary w-fit px-5 py-2.5 text-sm"
-            >
-              <span>
-                {getGameActionLabel(
-                  nextGameEntry.match.phase,
-                  nextGameEntry.game.status,
-                  nextGameEntry.game.isArmageddon
-                )}
-              </span>
-              <ExternalLinkIcon className="h-4 w-4" />
-            </a>
+              iconClassName="h-4 w-4"
+            />
           ) : null}
         </section>
       ) : null}
@@ -347,21 +403,18 @@ export default async function PlayerPage({
                               </span>
                             ) : g.lichessUrl &&
                               (g.status === "creee" || g.status === "en_cours") ? (
-                              <a
+                              <LichessGameLink
+                                tournamentId={tournament.id}
+                                gameId={g.id}
                                 href={g.lichessUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                                label={getGameActionLabel(
+                                  match.phase,
+                                  g.status,
+                                  g.isArmageddon
+                                )}
                                 className="inline-flex items-center gap-1 font-medium text-gold hover:underline"
-                              >
-                                <span>
-                                  {getGameActionLabel(
-                                    match.phase,
-                                    g.status,
-                                    g.isArmageddon
-                                  )}
-                                </span>
-                                <ExternalLinkIcon className="h-3 w-3" />
-                              </a>
+                                iconClassName="h-3 w-3"
+                              />
                             ) : null}
                           </li>
                         );
@@ -458,17 +511,14 @@ export default async function PlayerPage({
                           ) : game?.lichessUrl &&
                             (game.status === "creee" ||
                               game.status === "en_cours") ? (
-                            <a
+                            <LichessGameLink
+                              tournamentId={tournament.id}
+                              gameId={game.id}
                               href={game.lichessUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                              label={getGameActionLabel(match.phase, game.status)}
                               className="inline-flex items-center gap-1 font-medium text-gold hover:underline"
-                            >
-                              <span>
-                                {getGameActionLabel(match.phase, game.status)}
-                              </span>
-                              <ExternalLinkIcon className="h-3 w-3" />
-                            </a>
+                              iconClassName="h-3 w-3"
+                            />
                           ) : (
                             <GameStatusBadge status={game?.status ?? "a_creer"} />
                           )}

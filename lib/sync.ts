@@ -29,6 +29,7 @@ import {
   getNoShowKeysForGame,
   parseNoShowKey,
 } from "./no-show";
+import type { ForfeitedGameSummary } from "./forfeit-notifications";
 import { generateRoundRobinSchedule } from "./round-robin";
 import {
   drawArmageddonColors,
@@ -236,6 +237,7 @@ export interface SyncResult {
   updatedGames: number;
   createdChallenges: number;
   completedMatches: number;
+  forfeitedGames?: ForfeitedGameSummary[];
   rateLimited: boolean;
 }
 
@@ -1303,12 +1305,18 @@ async function processNoShowForfeits(
 ): Promise<{
   forfeitedGames: number;
   completedMatches: number;
+  forfeitedSummaries: ForfeitedGameSummary[];
   rateLimited: boolean;
 }> {
   const db = requireDb();
   const matchIds = Array.from(matchById.keys());
   if (matchIds.length === 0) {
-    return { forfeitedGames: 0, completedMatches: 0, rateLimited: false };
+    return {
+      forfeitedGames: 0,
+      completedMatches: 0,
+      forfeitedSummaries: [],
+      rateLimited: false,
+    };
   }
 
   const allTournamentGames = await db
@@ -1342,7 +1350,12 @@ async function processNoShowForfeits(
   }
 
   if (createdGames.length === 0) {
-    return { forfeitedGames: 0, completedMatches: 0, rateLimited: false };
+    return {
+      forfeitedGames: 0,
+      completedMatches: 0,
+      forfeitedSummaries: [],
+      rateLimited: false,
+    };
   }
 
   const playerRows = await db
@@ -1364,10 +1377,20 @@ async function processNoShowForfeits(
     statusMap = await fetchUsersStatus(usernamesToCheck);
   } catch (err) {
     if (err instanceof LichessRateLimitError) {
-      return { forfeitedGames: 0, completedMatches: 0, rateLimited: true };
+      return {
+        forfeitedGames: 0,
+        completedMatches: 0,
+        forfeitedSummaries: [],
+        rateLimited: true,
+      };
     }
     // Ne bloque pas la synchronisation principale si la vérif de présence échoue.
-    return { forfeitedGames: 0, completedMatches: 0, rateLimited: false };
+    return {
+      forfeitedGames: 0,
+      completedMatches: 0,
+      forfeitedSummaries: [],
+      rateLimited: false,
+    };
   }
 
   const timerByGame = new Map<
@@ -1388,6 +1411,7 @@ async function processNoShowForfeits(
   const nowMs = now.getTime();
   let forfeitedGames = 0;
   let completedMatches = 0;
+  const forfeitedSummaries: ForfeitedGameSummary[] = [];
 
   for (const game of createdGames) {
     const white = playerMap.get(game.whitePlayerId);
@@ -1515,9 +1539,36 @@ async function processNoShowForfeits(
         waitedMinutes: 1,
       },
     });
+
+    const matchLabel =
+      parentMatch?.phase === "poule"
+        ? `Phase des poules — Match n°${parentMatch.round}`
+        : parentMatch
+          ? `${PHASE_LABELS[parentMatch.phase] ?? parentMatch.phase} — ${
+              game.isArmageddon ? "Armageddon" : `Partie ${game.gameNumber}`
+            }`
+          : `Partie ${game.gameNumber}`;
+
+    forfeitedSummaries.push({
+      gameId: game.id,
+      matchId: game.matchId,
+      matchLabel,
+      winnerId: presentPlayer.id,
+      winnerName: presentPlayer.displayName,
+      winnerUsername: presentPlayer.lichessUsernameDisplay,
+      loserId: absentPlayer.id,
+      loserName: absentPlayer.displayName,
+      loserUsername: absentPlayer.lichessUsernameDisplay,
+      updatedAtIso: now.toISOString(),
+    });
   }
 
-  return { forfeitedGames, completedMatches, rateLimited: false };
+  return {
+    forfeitedGames,
+    completedMatches,
+    forfeitedSummaries,
+    rateLimited: false,
+  };
 }
 
 /**
@@ -1549,6 +1600,7 @@ export async function syncTournament(
   let updatedGames = 0;
   let createdChallenges = 0;
   let completedMatches = 0;
+  let forfeitedGames: ForfeitedGameSummary[] = [];
   let rateLimited = false;
 
   try {
@@ -1830,6 +1882,7 @@ export async function syncTournament(
       const noShowResult = await processNoShowForfeits(tournamentId, matchById);
       updatedGames += noShowResult.forfeitedGames;
       completedMatches += noShowResult.completedMatches;
+      forfeitedGames = noShowResult.forfeitedSummaries;
       if (noShowResult.rateLimited) rateLimited = true;
     }
 
@@ -1953,6 +2006,7 @@ export async function syncTournament(
       updatedGames,
       createdChallenges,
       completedMatches,
+      forfeitedGames,
       rateLimited,
     };
   } catch (err) {

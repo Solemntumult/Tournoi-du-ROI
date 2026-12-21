@@ -307,7 +307,7 @@ export default async function RoiDuMoisPage() {
                 {archives.map((entry) => (
                   <Link
                     key={entry.tournamentId}
-                    href={`/t/${entry.tournamentId}?details=1`}
+                    href={`/t/${entry.tournamentId}`}
                     className="group flex flex-col gap-3 px-5 py-4 hover:bg-card-hover/70 transition-colors sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="space-y-1">

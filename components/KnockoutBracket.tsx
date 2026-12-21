@@ -3,8 +3,8 @@ import type { LoadedMatch, LoadedPlayer } from "@/lib/tournament-data";
 import {
   ChevronDownIcon,
   CrownIcon,
-  ExternalLinkIcon,
 } from "@/components/ChessIcons";
+import { LichessGameLink } from "@/components/LichessGameLink";
 
 const PHASE_ORDER = ["seizieme", "huitieme", "quart", "demi", "finale"] as const;
 
@@ -15,10 +15,12 @@ function formatSeriesScore(score: number): string {
 }
 
 export function KnockoutBracket({
+  tournamentId,
   matches,
   playerMap,
   eliminatedPlayers,
 }: {
+  tournamentId: string;
   matches: LoadedMatch[];
   playerMap: Map<string, LoadedPlayer>;
   eliminatedPlayers: LoadedPlayer[];
@@ -226,21 +228,18 @@ export function KnockoutBracket({
                                   : "En attente"}
                             </span>
                             {activeGame?.lichessUrl ? (
-                              <a
+                              <LichessGameLink
+                                tournamentId={tournamentId}
+                                gameId={activeGame.id}
                                 href={activeGame.lichessUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                                label={getGameActionLabel(
+                                  match.phase,
+                                  activeGame.status,
+                                  activeGame.isArmageddon
+                                )}
                                 className="inline-flex items-center gap-1 font-medium text-gold hover:text-gold-hover transition-colors"
-                              >
-                                <span>
-                                  {getGameActionLabel(
-                                    match.phase,
-                                    activeGame.status,
-                                    activeGame.isArmageddon
-                                  )}
-                                </span>
-                                <ExternalLinkIcon className="h-3 w-3" />
-                              </a>
+                                iconClassName="h-3 w-3"
+                              />
                             ) : null}
                           </div>
                         </article>

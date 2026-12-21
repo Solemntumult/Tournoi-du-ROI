@@ -5,8 +5,11 @@ import { isDatabaseConfigured } from "@/db";
 import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import { loadTournamentOverview } from "@/lib/tournament-data";
 import { AutoSync } from "@/components/AutoSync";
+import { ForfeitNotifier } from "@/components/ForfeitNotifier";
+import { LichessGameLink } from "@/components/LichessGameLink";
+import { NoShowCountdown } from "@/components/NoShowCountdown";
 import { TempoCountdown } from "@/components/TempoCountdown";
-import { CrownIcon, ExternalLinkIcon } from "@/components/ChessIcons";
+import { CrownIcon } from "@/components/ChessIcons";
 import {
   GameStatusBadge,
   TournamentStatusBadge,
@@ -49,15 +52,6 @@ function formatSeriesScore(score: number): string {
     : score.toFixed(1).replace(".", ",");
 }
 
-function formatNoShowCountdown(deadlineIso: string): string {
-  const remainingMs = Date.parse(deadlineIso) - Date.now();
-  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
-    return "imminent";
-  }
-  const minutes = Math.max(1, Math.ceil(remainingMs / 60000));
-  return `dans ~${minutes} min`;
-}
-
 export default async function TournamentMatchesPage({
   params,
 }: {
@@ -85,6 +79,14 @@ export default async function TournamentMatchesPage({
   const syncEnabled =
     tournament.status === "poules" || tournament.status === "phase_finale";
 
+  const waitingGames = [...groupMatches, ...knockoutMatches].flatMap((m) =>
+    m.games.filter((g) => g.status === "creee")
+  );
+  const hasWaitingGames = waitingGames.length > 0;
+  const noShowDeadlinesIso = waitingGames
+    .map((g) => g.noShow?.deadlineIso)
+    .filter((iso): iso is string => Boolean(iso));
+
   // Séries triées : série en cours en premier.
   const roundNumbers = Array.from(
     new Set(groupMatches.map((m) => m.round))
@@ -96,7 +98,13 @@ export default async function TournamentMatchesPage({
 
   return (
     <div className="space-y-8">
-      <AutoSync tournamentId={tournament.id} enabled={syncEnabled} />
+      <AutoSync
+        tournamentId={tournament.id}
+        enabled={syncEnabled}
+        hasWaitingGames={hasWaitingGames}
+        noShowDeadlinesIso={noShowDeadlinesIso}
+        serverNowIso={overview.serverNowIso}
+      />
 
       {/* En-tête */}
       <section className="flex flex-col gap-5 border-b border-line pb-6 lg:flex-row lg:items-end lg:justify-between animate-reveal">
@@ -153,6 +161,13 @@ export default async function TournamentMatchesPage({
           actifs à la reprise.
         </p>
       ) : null}
+
+      <ForfeitNotifier
+        tournamentId={tournament.id}
+        forfeitedGames={overview.forfeitedGames}
+        hasWaitingGames={hasWaitingGames}
+        showWaitingTip={syncEnabled && !isPaused}
+      />
 
       {!isPaused && overview.tempo ? (
         <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
@@ -285,9 +300,10 @@ export default async function TournamentMatchesPage({
                                       ? `@${w?.lichessUsernameDisplay ?? "Blancs"}`
                                       : `@${b?.lichessUsernameDisplay ?? "Noirs"}`}{" "}
                                     — forfait auto{" "}
-                                    {formatNoShowCountdown(
-                                      game.noShow.deadlineIso
-                                    )}
+                                    <NoShowCountdown
+                                      deadlineIso={game.noShow.deadlineIso}
+                                      serverNowIso={overview.serverNowIso}
+                                    />
                                     .
                                   </p>
                                 ) : null}
@@ -312,21 +328,18 @@ export default async function TournamentMatchesPage({
                               ) : game.lichessUrl &&
                                 (game.status === "creee" ||
                                   game.status === "en_cours") ? (
-                                <a
+                                <LichessGameLink
+                                  tournamentId={tournament.id}
+                                  gameId={game.id}
                                   href={game.lichessUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                  label={getGameActionLabel(
+                                    match.phase,
+                                    game.status,
+                                    game.isArmageddon
+                                  )}
                                   className="tdr-btn-primary px-3 py-1.5 text-xs"
-                                >
-                                  <span>
-                                    {getGameActionLabel(
-                                      match.phase,
-                                      game.status,
-                                      game.isArmageddon
-                                    )}
-                                  </span>
-                                  <ExternalLinkIcon className="h-3 w-3" />
-                                </a>
+                                  iconClassName="h-3 w-3"
+                                />
                               ) : null}
                             </li>
                           );
@@ -559,17 +572,14 @@ export default async function TournamentMatchesPage({
                           ) : game?.lichessUrl &&
                             (game.status === "creee" ||
                               game.status === "en_cours") ? (
-                            <a
+                            <LichessGameLink
+                              tournamentId={tournament.id}
+                              gameId={game.id}
                               href={game.lichessUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                              label={getGameActionLabel(match.phase, game.status)}
                               className="tdr-btn-primary w-full px-3.5 py-2 text-xs sm:w-auto sm:self-start"
-                            >
-                              <span>
-                                {getGameActionLabel(match.phase, game.status)}
-                              </span>
-                              <ExternalLinkIcon className="h-3.5 w-3.5" />
-                            </a>
+                              iconClassName="h-3.5 w-3.5"
+                            />
                           ) : (
                             <span className="text-xs text-ink-muted">
                               Lien disponible au lancement des matchs n°{roundNum}.
@@ -585,7 +595,11 @@ export default async function TournamentMatchesPage({
                                 ? `@${white?.lichessUsernameDisplay ?? "Blancs"}`
                                 : `@${black?.lichessUsernameDisplay ?? "Noirs"}`}{" "}
                               — forfait auto{" "}
-                              {formatNoShowCountdown(game.noShow.deadlineIso)}.
+                              <NoShowCountdown
+                                deadlineIso={game.noShow.deadlineIso}
+                                serverNowIso={overview.serverNowIso}
+                              />
+                              .
                             </p>
                           ) : null}
                         </div>

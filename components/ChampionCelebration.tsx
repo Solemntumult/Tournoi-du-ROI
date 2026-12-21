@@ -30,11 +30,17 @@ export function ChampionCelebration({
   tournamentName,
   winnerName,
   winnerLichessUsername,
+  finalistName = null,
+  finalScoreLabel = null,
+  playerCount,
 }: {
   tournamentId: string;
   tournamentName: string;
   winnerName: string;
   winnerLichessUsername: string;
+  finalistName?: string | null;
+  finalScoreLabel?: string | null;
+  playerCount?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -125,6 +131,10 @@ export function ChampionCelebration({
       />
 
       <section className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-gold-border bg-card/95 backdrop-blur-md chess-grid-subtle px-6 py-12 text-center shadow-lg sm:px-14 sm:py-16 space-y-7 animate-reveal">
+        <div className="inline-flex items-center gap-2 rounded-full border border-gold-border bg-gold-soft px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+          <span>Tournoi terminé</span>
+        </div>
+
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-gold-border bg-gold-soft text-gold">
           <CrownIcon className="h-8 w-8" />
         </div>
@@ -153,14 +163,41 @@ export function ChampionCelebration({
           </p>
         </div>
 
-        <p className="text-sm text-ink-muted">{tournamentName}</p>
+        {finalScoreLabel || finalistName ? (
+          <div className="mx-auto max-w-md rounded-xl border border-line bg-surface/85 px-5 py-3.5 text-sm space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+              Résultat de la finale
+            </p>
+            {finalScoreLabel ? (
+              <p className="font-display text-2xl font-semibold text-gold tabular-nums">
+                {finalScoreLabel}
+              </p>
+            ) : null}
+            {finalistName ? (
+              <p className="text-xs text-ink-secondary">
+                Face à <strong className="text-ink">{finalistName}</strong>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
+        <p className="text-sm text-ink-muted">
+          {tournamentName}
+          {playerCount ? ` · ${playerCount} participants` : ""}
+        </p>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Link
             href={`/t/${tournamentId}?details=1`}
             className="tdr-btn-primary px-5 py-2.5 text-sm"
           >
-            Voir le tournoi
+            Voir les résultats et l&apos;arbre
+          </Link>
+          <Link
+            href={`/t/${tournamentId}/matchs`}
+            className="tdr-btn-secondary px-5 py-2.5 text-sm"
+          >
+            Voir les matchs
           </Link>
           <Link
             href="/roi-du-mois"

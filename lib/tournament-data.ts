@@ -10,6 +10,8 @@ import {
 import { computeBracketPlan } from "./tournament-rules";
 import { evaluateSeries, type SeriesEvaluation } from "./series";
 import { getNoShowKeysForGame, parseNoShowKey } from "./no-show";
+import { PHASE_LABELS } from "./bracket";
+import type { ForfeitedGameSummary } from "./forfeit-notifications";
 import {
   describeTempoSignature,
   getTempoPrefix,
@@ -35,6 +37,7 @@ export interface LoadedGame {
   status: "a_creer" | "creee" | "en_cours" | "terminee" | "annulee" | "expiree";
   result: "white" | "black" | "draw" | null;
   expiresAt: Date | null;
+  updatedAt: Date;
   noShow: LoadedGameNoShow | null;
 }
 
@@ -84,11 +87,13 @@ export interface TournamentOverview {
   tournament: typeof tournaments.$inferSelect;
   isPaused: boolean;
   tempo: LoadedTempo | null;
+  serverNowIso: string;
   players: LoadedPlayer[];
   playerMap: Map<string, LoadedPlayer>;
   groups: LoadedGroupOverview[];
   groupMatches: LoadedMatch[];
   knockoutMatches: LoadedMatch[];
+  forfeitedGames: ForfeitedGameSummary[];
   bestThirds: StandingRow[];
   qualifiedIds: Set<string>;
   bestThirdIds: Set<string>;
@@ -214,6 +219,7 @@ export async function loadTournamentOverview(
       status: g.status,
       result: g.result,
       expiresAt: g.expiresAt,
+      updatedAt: g.updatedAt,
       noShow: noShowByGameId.get(g.id) ?? null,
     });
     gamesByMatch.set(g.matchId, list);
@@ -357,15 +363,51 @@ export async function loadTournamentOverview(
 
   const eliminatedPlayers = playerRows.filter((p) => eliminatedSet.has(p.id));
 
+  const forfeitedGames: ForfeitedGameSummary[] = [];
+  for (const m of loadedMatches) {
+    for (const g of m.games) {
+      if (g.status !== "terminee" || g.lichessStatus !== "forfeit") continue;
+      if (g.result !== "white" && g.result !== "black") continue;
+
+      const winnerId = g.result === "white" ? g.whitePlayerId : g.blackPlayerId;
+      const loserId = g.result === "white" ? g.blackPlayerId : g.whitePlayerId;
+      const winner = playerMap.get(winnerId);
+      const loser = playerMap.get(loserId);
+      if (!winner || !loser) continue;
+
+      const matchLabel =
+        m.phase === "poule"
+          ? `Phase des poules — Match n°${m.round}`
+          : `${PHASE_LABELS[m.phase] ?? m.phase} — ${
+              g.isArmageddon ? "Armageddon" : `Partie ${g.gameNumber}`
+            }`;
+
+      forfeitedGames.push({
+        gameId: g.id,
+        matchId: m.id,
+        matchLabel,
+        winnerId: winner.id,
+        winnerName: winner.displayName,
+        winnerUsername: winner.lichessUsernameDisplay,
+        loserId: loser.id,
+        loserName: loser.displayName,
+        loserUsername: loser.lichessUsernameDisplay,
+        updatedAtIso: g.updatedAt.toISOString(),
+      });
+    }
+  }
+
   return {
     tournament,
     isPaused,
     tempo,
+    serverNowIso: now.toISOString(),
     players: playerRows,
     playerMap,
     groups: groupOverviews,
     groupMatches,
     knockoutMatches,
+    forfeitedGames,
     bestThirds,
     qualifiedIds,
     bestThirdIds,

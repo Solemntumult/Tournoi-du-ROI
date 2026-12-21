@@ -15,6 +15,7 @@ import {
 import { AutoSync } from "@/components/AutoSync";
 import { ChampionCelebration } from "@/components/ChampionCelebration";
 import { CalendarIcon, CrownIcon } from "@/components/ChessIcons";
+import { ForfeitNotifier } from "@/components/ForfeitNotifier";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { LocalDateTime } from "@/components/LocalDateTime";
 import { RulesAccordion } from "@/components/RulesAccordion";
@@ -73,6 +74,35 @@ export default async function TournamentPage({
       ? playerMap.get(finalMatch.winnerId) ?? null
       : null;
 
+  // Finaliste et score de la finale pour la page de victoire et la vue détaillée.
+  const finalist =
+    champion && finalMatch
+      ? (() => {
+          const oppId =
+            finalMatch.playerAId === champion.id
+              ? finalMatch.playerBId
+              : finalMatch.playerAId;
+          return oppId ? playerMap.get(oppId) ?? null : null;
+        })()
+      : null;
+
+  const finalScoreLabel =
+    champion && finalMatch?.series
+      ? (() => {
+          const champScore =
+            finalMatch.playerAId === champion.id
+              ? finalMatch.series.scoreA
+              : finalMatch.series.scoreB;
+          const oppScore =
+            finalMatch.playerAId === champion.id
+              ? finalMatch.series.scoreB
+              : finalMatch.series.scoreA;
+          return `${formatSeriesScore(champScore)} – ${formatSeriesScore(oppScore)}${
+            finalMatch.series.decidedByArmageddon ? " (Armageddon)" : ""
+          }`;
+        })()
+      : null;
+
   if (champion && !showDetails) {
     return (
       <ChampionCelebration
@@ -80,6 +110,9 @@ export default async function TournamentPage({
         tournamentName={tournament.name}
         winnerName={champion.displayName}
         winnerLichessUsername={champion.lichessUsernameDisplay}
+        finalistName={finalist?.displayName ?? null}
+        finalScoreLabel={finalScoreLabel}
+        playerCount={players.length}
       />
     );
   }
@@ -118,6 +151,14 @@ export default async function TournamentPage({
 
   // Statistiques réelles calculées à partir des matchs existants.
   const allMatches = [...groupMatches, ...knockoutMatches];
+  const waitingGames = allMatches.flatMap((m) =>
+    m.games.filter((g) => g.status === "creee")
+  );
+  const hasWaitingGames = waitingGames.length > 0;
+  const noShowDeadlinesIso = waitingGames
+    .map((g) => g.noShow?.deadlineIso)
+    .filter((iso): iso is string => Boolean(iso));
+
   const finishedMatchesCount = allMatches.filter(
     (m) => m.status === "termine"
   ).length;
@@ -132,35 +173,6 @@ export default async function TournamentPage({
       : tournament.playerCount > 0
         ? Math.round((players.length / tournament.playerCount) * 100)
         : 0;
-
-  // Finaliste et score de la finale pour la section "LE ROI DU TOURNOI".
-  const finalist =
-    champion && finalMatch
-      ? (() => {
-          const oppId =
-            finalMatch.playerAId === champion.id
-              ? finalMatch.playerBId
-              : finalMatch.playerAId;
-          return oppId ? playerMap.get(oppId) ?? null : null;
-        })()
-      : null;
-
-  const finalScoreLabel =
-    champion && finalMatch?.series
-      ? (() => {
-          const champScore =
-            finalMatch.playerAId === champion.id
-              ? finalMatch.series.scoreA
-              : finalMatch.series.scoreB;
-          const oppScore =
-            finalMatch.playerAId === champion.id
-              ? finalMatch.series.scoreB
-              : finalMatch.series.scoreA;
-          return `${formatSeriesScore(champScore)} – ${formatSeriesScore(oppScore)}${
-            finalMatch.series.decidedByArmageddon ? " (Armageddon)" : ""
-          }`;
-        })()
-      : null;
 
   // Parcours réel du champion en phase finale.
   const championPath = champion
@@ -199,7 +211,18 @@ export default async function TournamentPage({
 
   return (
     <div className="space-y-8">
-      <AutoSync tournamentId={tournament.id} enabled={syncEnabled} />
+      <AutoSync
+        tournamentId={tournament.id}
+        enabled={syncEnabled}
+        hasWaitingGames={hasWaitingGames}
+        noShowDeadlinesIso={noShowDeadlinesIso}
+        serverNowIso={overview.serverNowIso}
+      />
+      <ForfeitNotifier
+        tournamentId={tournament.id}
+        forfeitedGames={overview.forfeitedGames}
+        hasWaitingGames={hasWaitingGames}
+      />
 
       {/* En-tête du tournoi */}
       <section className="space-y-5 border-b border-line pb-7 animate-reveal">
@@ -458,6 +481,7 @@ export default async function TournamentPage({
       {/* Arbre des phases finales */}
       {knockoutMatches.length > 0 ? (
         <KnockoutBracket
+          tournamentId={tournament.id}
           matches={knockoutMatches}
           playerMap={playerMap}
           eliminatedPlayers={eliminatedPlayers}
