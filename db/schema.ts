@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   integer,
@@ -169,7 +170,14 @@ export const matches = pgTable("match", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+},
+(table) => [
+  // Empêche qu'un même emplacement de l'arbre final soit créé deux fois
+  // (index partiel : les matchs de poule partagent round/bracket_slot entre poules).
+  uniqueIndex("match_knockout_slot_unique_idx")
+    .on(table.tournamentId, table.phase, table.round, table.bracketSlot)
+    .where(sql`"phase" <> 'poule'`),
+]);
 
 /**
  * Partie Lichess rattachée à un match.

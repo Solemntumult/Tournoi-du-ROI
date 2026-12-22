@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, like } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, lte, or } from "drizzle-orm";
 import { requireDb } from "@/db";
 import {
   auditLogs,
@@ -50,6 +50,11 @@ import { computeBracketPlan } from "./tournament-rules";
 const MIN_SYNC_INTERVAL_MS = 15 * 1000;
 const LOCK_DURATION_MS = 25 * 1000;
 const RATE_LIMIT_WAIT_MS = 60 * 1000;
+const KNOCKOUT_LOCK_DURATION_MS = 60 * 1000;
+
+export function getKnockoutLockKey(tournamentId: string): string {
+  return `knockout:${tournamentId}`;
+}
 
 export function getPauseKey(tournamentId: string): string {
   return `pause:${tournamentId}`;
@@ -242,6 +247,39 @@ export interface SyncResult {
 }
 
 /**
+ * Acquiert un verrou en base de données de façon atomique (INSERT ... ON CONFLICT
+ * DO UPDATE ... WHERE). Deux requêtes concurrentes ne peuvent pas l'obtenir ensemble.
+ */
+async function tryAcquireDbLock(
+  key: string,
+  durationMs: number
+): Promise<boolean> {
+  const db = requireDb();
+  const now = new Date();
+  const lockedUntil = new Date(now.getTime() + durationMs);
+
+  const rows = await db
+    .insert(syncStates)
+    .values({ key, lockedUntil, updatedAt: now })
+    .onConflictDoUpdate({
+      target: syncStates.key,
+      set: { lockedUntil, updatedAt: now },
+      setWhere: or(
+        isNull(syncStates.lockedUntil),
+        lte(syncStates.lockedUntil, now)
+      ),
+    })
+    .returning({ key: syncStates.key });
+
+  return rows.length > 0;
+}
+
+async function releaseDbLock(key: string): Promise<void> {
+  const db = requireDb();
+  await db.delete(syncStates).where(eq(syncStates.key, key));
+}
+
+/**
  * Acquiert un verrou en base de données (sync_state) pour respecter
  * le délai minimal de 15 s et la limite HTTP 429 de Lichess.
  */
@@ -251,6 +289,40 @@ async function acquireSyncLock(
 ): Promise<{ acquired: boolean; reason?: string }> {
   const db = requireDb();
   const now = new Date();
+  const lockedUntil = new Date(now.getTime() + LOCK_DURATION_MS);
+
+  const lockConditions = [
+    or(isNull(syncStates.lockedUntil), lte(syncStates.lockedUntil, now)),
+    or(
+      isNull(syncStates.rateLimitedUntil),
+      lte(syncStates.rateLimitedUntil, now)
+    ),
+  ];
+  if (!force) {
+    lockConditions.push(
+      or(
+        isNull(syncStates.lastSyncedAt),
+        lte(
+          syncStates.lastSyncedAt,
+          new Date(now.getTime() - MIN_SYNC_INTERVAL_MS)
+        )
+      )
+    );
+  }
+
+  const rows = await db
+    .insert(syncStates)
+    .values({ key, lockedUntil, updatedAt: now })
+    .onConflictDoUpdate({
+      target: syncStates.key,
+      set: { lockedUntil, updatedAt: now },
+      setWhere: and(...lockConditions),
+    })
+    .returning({ key: syncStates.key });
+
+  if (rows.length > 0) {
+    return { acquired: true };
+  }
 
   const [existing] = await db
     .select()
@@ -258,46 +330,22 @@ async function acquireSyncLock(
     .where(eq(syncStates.key, key))
     .limit(1);
 
-  if (existing) {
-    if (existing.rateLimitedUntil && existing.rateLimitedUntil > now) {
-      return {
-        acquired: false,
-        reason: "Limite de débit Lichess active (attente d'une minute).",
-      };
-    }
-    if (existing.lockedUntil && existing.lockedUntil > now) {
-      return {
-        acquired: false,
-        reason: "Synchronisation déjà en cours.",
-      };
-    }
-    if (
-      !force &&
-      existing.lastSyncedAt &&
-      now.getTime() - existing.lastSyncedAt.getTime() < MIN_SYNC_INTERVAL_MS
-    ) {
-      return {
-        acquired: false,
-        reason: "Synchronisation récente (délai minimal de 15 s).",
-      };
-    }
+  if (existing?.rateLimitedUntil && existing.rateLimitedUntil > now) {
+    return {
+      acquired: false,
+      reason: "Limite de débit Lichess active (attente d'une minute).",
+    };
   }
-
-  const lockedUntil = new Date(now.getTime() + LOCK_DURATION_MS);
-  if (existing) {
-    await db
-      .update(syncStates)
-      .set({ lockedUntil, updatedAt: now })
-      .where(eq(syncStates.key, key));
-  } else {
-    await db.insert(syncStates).values({
-      key,
-      lockedUntil,
-      updatedAt: now,
-    });
+  if (existing?.lockedUntil && existing.lockedUntil > now) {
+    return {
+      acquired: false,
+      reason: "Synchronisation déjà en cours.",
+    };
   }
-
-  return { acquired: true };
+  return {
+    acquired: false,
+    reason: "Synchronisation récente (délai minimal de 15 s).",
+  };
 }
 
 async function releaseSyncLock(
@@ -810,6 +858,34 @@ async function createKnockoutGameChallenge(params: {
  * chaque confrontation du premier tour.
  */
 export async function startKnockoutPhase(tournamentId: string): Promise<{
+  bracketSize: number;
+  bestThirdsCount: number;
+  createdMatches: number;
+  createdChallenges: number;
+  rateLimited: boolean;
+}> {
+  // Verrou atomique : empêche deux synchronisations concurrentes (ou un clic
+  // administrateur simultané) de générer deux fois l'arbre final.
+  const lockKey = getKnockoutLockKey(tournamentId);
+  const acquired = await tryAcquireDbLock(
+    lockKey,
+    KNOCKOUT_LOCK_DURATION_MS
+  );
+  if (!acquired) {
+    throw new Error(
+      "La génération de l'arbre final est déjà en cours. Réessayez dans quelques secondes."
+    );
+  }
+  try {
+    return await generateKnockoutPhase(tournamentId);
+  } finally {
+    await releaseDbLock(lockKey).catch(() => {
+      // Best effort : le verrou expirera de toute façon.
+    });
+  }
+}
+
+async function generateKnockoutPhase(tournamentId: string): Promise<{
   bracketSize: number;
   bestThirdsCount: number;
   createdMatches: number;
