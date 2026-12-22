@@ -20,9 +20,14 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
   );
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [replaying, setReplaying] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(
     null
   );
+  const canReplay =
+    row.currentStatus === "terminee" ||
+    row.currentStatus === "annulee" ||
+    row.currentStatus === "expiree";
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,6 +55,54 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
       setMessage({ kind: "err", text: "Erreur réseau." });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleReplay() {
+    setMessage(null);
+    if (reason.trim().length < 5) {
+      setMessage({
+        kind: "err",
+        text: "Indiquez un motif d'au moins 5 caractères pour relancer le match.",
+      });
+      return;
+    }
+    if (
+      !window.confirm(
+        "Relancer ce match ? Un nouveau défi Lichess sera créé et l'ancien résultat sera effacé."
+      )
+    ) {
+      return;
+    }
+
+    setReplaying(true);
+    try {
+      const res = await fetch(`/api/admin/games/${row.gameId}/replay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        lichessUrl?: string;
+      };
+      if (!res.ok) {
+        setMessage({
+          kind: "err",
+          text: payload.error ?? "Impossible de relancer le match.",
+        });
+        return;
+      }
+      setMessage({
+        kind: "ok",
+        text: "Match relancé : nouveau défi Lichess créé et journalisé.",
+      });
+      setReason("");
+      router.refresh();
+    } catch {
+      setMessage({ kind: "err", text: "Erreur réseau." });
+    } finally {
+      setReplaying(false);
     }
   }
 
@@ -100,11 +153,22 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || replaying}
           className="tdr-btn-primary px-3.5 py-1.5 text-xs"
         >
           {saving ? "Enregistrement..." : "Corriger"}
         </button>
+
+        {canReplay ? (
+          <button
+            type="button"
+            onClick={handleReplay}
+            disabled={saving || replaying}
+            className="tdr-btn-secondary px-3.5 py-1.5 text-xs"
+          >
+            {replaying ? "Relance..." : "Relancer"}
+          </button>
+        ) : null}
       </div>
 
       {message ? (

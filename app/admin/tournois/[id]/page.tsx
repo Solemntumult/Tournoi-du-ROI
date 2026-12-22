@@ -24,6 +24,7 @@ const ACTION_LABELS: Record<string, string> = {
   resume_tournament: "Reprise du tournoi",
   auto_forfeit: "Forfait automatique (absence 1 min)",
   manual_override: "Correction manuelle d'une partie",
+  manual_replay: "Relance d'un match déjà joué",
 };
 
 export default async function AdminTournamentDetailPage({
