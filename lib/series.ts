@@ -16,9 +16,10 @@ export const KNOCKOUT_SCORING = {
 } as const;
 
 export const SERIES_REGULAR_GAMES = 3;
+export const DUEL_REGULAR_GAMES = 6;
 
 export interface SeriesGameRecord {
-  gameNumber: number; // 1, 2, 3 (ou 4 pour Armageddon)
+  gameNumber: number; // 1..N (ou N+1 pour Armageddon)
   isArmageddon: boolean;
   whitePlayerId: string;
   blackPlayerId: string;
@@ -31,6 +32,7 @@ export type SeriesNextAction =
   | "create_game_1"
   | "create_game_2"
   | "create_game_3"
+  | "create_next_game"
   | "create_armageddon"
   | "complete";
 
@@ -39,6 +41,7 @@ export interface SeriesEvaluation {
   scoreB: number;
   playedRegular: number;
   remainingRegular: number;
+  nextGameNumber: number | null;
   armageddonPlayed: boolean;
   decidedByArmageddon: boolean;
   isComplete: boolean;
@@ -90,12 +93,14 @@ export function resolveArmageddonWinner(
 }
 
 /**
- * Évalue l'état complet d'une série de phase finale et détermine la prochaine action.
+ * Évalue l'état complet d'une série (3 parties en phase finale, ou 6 parties en Duel pour le Trône)
+ * et détermine la prochaine action.
  */
 export function evaluateSeries(
   games: readonly SeriesGameRecord[],
   playerAId: string,
-  playerBId: string
+  playerBId: string,
+  regularGamesCount: number = SERIES_REGULAR_GAMES
 ): SeriesEvaluation {
   const ordered = [...games].sort((a, b) => a.gameNumber - b.gameNumber);
 
@@ -122,7 +127,7 @@ export function evaluateSeries(
     }
   }
 
-  const remainingRegular = Math.max(0, SERIES_REGULAR_GAMES - playedRegular);
+  const remainingRegular = Math.max(0, regularGamesCount - playedRegular);
 
   // Arrêt anticipé dès qu'un joueur ne peut plus être rattrapé.
   const maxPossibleA = scoreA + remainingRegular * KNOCKOUT_SCORING.win;
@@ -134,6 +139,7 @@ export function evaluateSeries(
       scoreB,
       playedRegular,
       remainingRegular,
+      nextGameNumber: null,
       armageddonPlayed: false,
       decidedByArmageddon: false,
       isComplete: true,
@@ -149,6 +155,7 @@ export function evaluateSeries(
       scoreB,
       playedRegular,
       remainingRegular,
+      nextGameNumber: null,
       armageddonPlayed: false,
       decidedByArmageddon: false,
       isComplete: true,
@@ -168,6 +175,7 @@ export function evaluateSeries(
       scoreB,
       playedRegular,
       remainingRegular,
+      nextGameNumber: null,
       armageddonPlayed: armageddonGame?.status === "terminee",
       decidedByArmageddon: false,
       isComplete: false,
@@ -177,14 +185,15 @@ export function evaluateSeries(
     };
   }
 
-  // Après 3 parties régulières : vainqueur au score ou Armageddon si égalité.
-  if (playedRegular >= SERIES_REGULAR_GAMES) {
+  // Après N parties régulières : vainqueur au score ou Armageddon si égalité.
+  if (playedRegular >= regularGamesCount) {
     if (scoreA > scoreB) {
       return {
         scoreA,
         scoreB,
         playedRegular,
         remainingRegular: 0,
+        nextGameNumber: null,
         armageddonPlayed: false,
         decidedByArmageddon: false,
         isComplete: true,
@@ -199,6 +208,7 @@ export function evaluateSeries(
         scoreB,
         playedRegular,
         remainingRegular: 0,
+        nextGameNumber: null,
         armageddonPlayed: false,
         decidedByArmageddon: false,
         isComplete: true,
@@ -208,7 +218,7 @@ export function evaluateSeries(
       };
     }
 
-    // Égalité après 3 parties → Armageddon.
+    // Égalité après N parties → Armageddon.
     if (armageddonGame && armageddonGame.status === "terminee" && armageddonGame.result) {
       const winnerId = resolveArmageddonWinner(
         armageddonGame.whitePlayerId,
@@ -221,6 +231,7 @@ export function evaluateSeries(
         scoreB,
         playedRegular,
         remainingRegular: 0,
+        nextGameNumber: null,
         armageddonPlayed: true,
         decidedByArmageddon: true,
         isComplete: true,
@@ -235,6 +246,7 @@ export function evaluateSeries(
       scoreB,
       playedRegular,
       remainingRegular: 0,
+      nextGameNumber: regularGamesCount + 1,
       armageddonPlayed: false,
       decidedByArmageddon: false,
       isComplete: false,
@@ -244,20 +256,23 @@ export function evaluateSeries(
     };
   }
 
-  // Prochaine partie régulière à créer (1, 2 ou 3).
+  // Prochaine partie régulière à créer (1..N).
   const nextRegularNumber = playedRegular + 1;
   const nextAction: SeriesNextAction =
     nextRegularNumber === 1
       ? "create_game_1"
       : nextRegularNumber === 2
         ? "create_game_2"
-        : "create_game_3";
+        : nextRegularNumber === 3
+          ? "create_game_3"
+          : "create_next_game";
 
   return {
     scoreA,
     scoreB,
     playedRegular,
     remainingRegular,
+    nextGameNumber: nextRegularNumber,
     armageddonPlayed: false,
     decidedByArmageddon: false,
     isComplete: false,

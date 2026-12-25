@@ -7,6 +7,8 @@ import { CloseIcon, CrownIcon, MenuIcon } from "@/components/ChessIcons";
 
 const NAV_ITEMS = [
   { href: "/", label: "Tournois" },
+  { href: "/ligue", label: "Ligue" },
+  { href: "/duels", label: "Duels" },
   { href: "/roi-du-mois", label: "Le Roi du Mois" },
   { href: "/admin", label: "Administration" },
 ];

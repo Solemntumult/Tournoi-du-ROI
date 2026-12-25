@@ -2,11 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/db";
+import { syncAllActiveDuels, syncDuel } from "@/lib/duel-sync";
+import { syncAllActiveLeagues, syncLeague } from "@/lib/league-sync";
 import { syncAllActiveTournaments, syncTournament } from "@/lib/sync";
 
 const syncBodySchema = z
   .object({
     tournamentId: z.string().uuid().optional(),
+    leagueId: z.string().uuid().optional(),
+    duelId: z.string().uuid().optional(),
     force: z.boolean().optional().default(false),
   })
   .optional();
@@ -47,6 +51,29 @@ export async function POST(request: Request) {
     });
   }
 
-  const results = await syncAllActiveTournaments();
-  return NextResponse.json({ synced: true, results });
+  if (parsed.data?.leagueId) {
+    const result = await syncLeague(parsed.data.leagueId, { force });
+    return NextResponse.json(result, {
+      status: result.rateLimited ? 429 : 200,
+    });
+  }
+
+  if (parsed.data?.duelId) {
+    const result = await syncDuel(parsed.data.duelId, { force });
+    return NextResponse.json(result, {
+      status: result.rateLimited ? 429 : 200,
+    });
+  }
+
+  const [results, leagueResults, duelResults] = await Promise.all([
+    syncAllActiveTournaments(),
+    syncAllActiveLeagues(),
+    syncAllActiveDuels(),
+  ]);
+  return NextResponse.json({
+    synced: true,
+    results,
+    leagueResults,
+    duelResults,
+  });
 }
