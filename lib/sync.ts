@@ -35,6 +35,7 @@ import {
   drawArmageddonColors,
   evaluateSeries,
   getSeriesGameColors,
+  resolveKnockoutGameSlot,
 } from "./series";
 import { hasBlockingQualificationTie } from "./standings";
 import {
@@ -115,6 +116,54 @@ export async function getPausedTournamentIds(
 }
 
 /**
+ * Remet en `a_creer` les défis expirés des matchs non terminés d'un tournoi
+ * et nettoie les compteurs d'absence associés afin de recréer des liens frais.
+ */
+async function resetExpiredGamesForTournament(
+  tournamentId: string,
+  now: Date
+): Promise<number> {
+  const db = requireDb();
+  const tournamentMatches = await db
+    .select({ id: matches.id, status: matches.status })
+    .from(matches)
+    .where(eq(matches.tournamentId, tournamentId));
+
+  const unfinishedMatches = tournamentMatches.filter(
+    (m) => m.status === "a_jouer" || m.status === "en_cours"
+  );
+  if (unfinishedMatches.length === 0) return 0;
+
+  const updated = await db
+    .update(games)
+    .set({
+      status: "a_creer",
+      lichessGameId: null,
+      lichessUrl: null,
+      lichessStatus: null,
+      expiresAt: null,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        inArray(
+          games.matchId,
+          unfinishedMatches.map((m) => m.id)
+        ),
+        eq(games.status, "expiree")
+      )
+    )
+    .returning({ id: games.id });
+
+  if (updated.length > 0) {
+    const noShowKeys = updated.flatMap((g) => getNoShowKeysForGame(g.id));
+    await db.delete(syncStates).where(inArray(syncStates.key, noShowKeys));
+  }
+
+  return updated.length;
+}
+
+/**
  * Met un tournoi en pause ou le reprend de manière atomique et journalisée.
  * Lors de la reprise, les défis expirés des matchs non terminés repassent en
  * `a_creer` afin que de nouveaux liens Lichess soient créés automatiquement.
@@ -166,7 +215,7 @@ export async function setTournamentPaused(
     // Nettoie les compteurs d'absence et remet les défis expirés en `a_creer`
     // pour offrir des liens frais et un nouveau délai complet à la reprise.
     const tournamentMatches = await db
-      .select({ id: matches.id, status: matches.status })
+      .select({ id: matches.id })
       .from(matches)
       .where(eq(matches.tournamentId, tournamentId));
 
@@ -190,33 +239,7 @@ export async function setTournamentPaused(
       }
     }
 
-    const unfinishedMatches = tournamentMatches.filter(
-      (m) => m.status === "a_jouer" || m.status === "en_cours"
-    );
-
-    if (unfinishedMatches.length > 0) {
-      const updated = await db
-        .update(games)
-        .set({
-          status: "a_creer",
-          lichessGameId: null,
-          lichessUrl: null,
-          lichessStatus: null,
-          expiresAt: null,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            inArray(
-              games.matchId,
-              unfinishedMatches.map((m) => m.id)
-            ),
-            eq(games.status, "expiree")
-          )
-        )
-        .returning({ id: games.id });
-      resetExpiredGames = updated.length;
-    }
+    resetExpiredGames = await resetExpiredGamesForTournament(tournamentId, now);
   }
 
   await db.insert(auditLogs).values({
@@ -242,6 +265,7 @@ export interface SyncResult {
   updatedGames: number;
   createdChallenges: number;
   completedMatches: number;
+  resetExpiredGames?: number;
   forfeitedGames?: ForfeitedGameSummary[];
   rateLimited: boolean;
 }
@@ -792,7 +816,8 @@ export async function openGroupRound(
 }
 
 /**
- * Crée la partie Lichess suivante d'un match de phase finale.
+ * Crée (ou réutilise si une ligne `a_creer` existe après reprise) la partie
+ * Lichess suivante d'un match de phase finale.
  */
 async function createKnockoutGameChallenge(params: {
   tournament: typeof tournaments.$inferSelect;
@@ -800,15 +825,24 @@ async function createKnockoutGameChallenge(params: {
   gameNumber: number;
   isArmageddon: boolean;
   playerMap: Map<string, { id: string; lichessUsernameDisplay: string }>;
+  existingGame?: typeof games.$inferSelect | null;
 }): Promise<boolean> {
-  const { tournament, match, gameNumber, isArmageddon, playerMap } = params;
+  const { tournament, match, gameNumber, isArmageddon, playerMap, existingGame } =
+    params;
   if (!match.playerAId || !match.playerBId) return false;
 
   const db = requireDb();
 
-  const colors = isArmageddon
-    ? drawArmageddonColors(match.playerAId, match.playerBId)
-    : getSeriesGameColors(match.playerAId, match.playerBId, gameNumber);
+  // Lorsqu'on réutilise une ligne `a_creer` (ex: après expiration et reprise),
+  // on conserve ses couleurs déjà tirées (essentiel pour l'équité de l'Armageddon).
+  const colors = existingGame
+    ? {
+        whitePlayerId: existingGame.whitePlayerId,
+        blackPlayerId: existingGame.blackPlayerId,
+      }
+    : isArmageddon
+      ? drawArmageddonColors(match.playerAId, match.playerBId)
+      : getSeriesGameColors(match.playerAId, match.playerBId, gameNumber);
 
   const white = playerMap.get(colors.whitePlayerId);
   const black = playerMap.get(colors.blackPlayerId);
@@ -835,6 +869,21 @@ async function createKnockoutGameChallenge(params: {
     expiresAtMs,
     name: `${phaseLabel} - ${gameLabel}`,
   });
+
+  if (existingGame) {
+    await db
+      .update(games)
+      .set({
+        lichessGameId: challenge.id,
+        lichessUrl: challenge.url,
+        lichessStatus: "created",
+        status: "creee",
+        expiresAt: new Date(expiresAtMs),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(games.id, existingGame.id), eq(games.status, "a_creer")));
+    return true;
+  }
 
   await db.insert(games).values({
     matchId: match.id,
@@ -1185,7 +1234,7 @@ async function finalizeKnockoutMatches(tournamentId: string): Promise<{
 
     if (!evaluation.isComplete || !evaluation.winnerId) continue;
 
-    // Annule toute partie ouverte résiduelle (arrêt anticipé).
+    // Annule toute partie ouverte ou en attente de création résiduelle (arrêt anticipé).
     for (const g of matchGames) {
       if (g.status === "creee" && g.lichessGameId) {
         try {
@@ -1193,6 +1242,11 @@ async function finalizeKnockoutMatches(tournamentId: string): Promise<{
         } catch {
           // Best effort : ne bloque pas la clôture de la série.
         }
+        await db
+          .update(games)
+          .set({ status: "annulee", updatedAt: new Date() })
+          .where(eq(games.id, g.id));
+      } else if (g.status === "a_creer") {
         await db
           .update(games)
           .set({ status: "annulee", updatedAt: new Date() })
@@ -1339,11 +1393,10 @@ async function createKnockoutChallenges(
     if (blocked && !isArmageddon) continue;
     if (rateLimited) continue;
 
-    // Evite tout doublon en cas d'appels concurrents.
-    const alreadyExists = matchGames.some(
-      (g) => g.gameNumber === nextGameNumber
-    );
-    if (alreadyExists) continue;
+    // Evite tout doublon tout en réutilisant une ligne `a_creer` (ex: après reprise
+    // d'un tournoi dont le défi précédent avait expiré).
+    const existingSlot = resolveKnockoutGameSlot(matchGames, nextGameNumber);
+    if (existingSlot === undefined) continue;
 
     try {
       const ok = await createKnockoutGameChallenge({
@@ -1352,6 +1405,7 @@ async function createKnockoutChallenges(
         gameNumber: nextGameNumber,
         isArmageddon,
         playerMap,
+        existingGame: existingSlot,
       });
       if (ok) createdChallenges += 1;
     } catch (err) {
@@ -1653,11 +1707,12 @@ async function processNoShowForfeits(
  */
 export async function syncTournament(
   tournamentId: string,
-  options?: { force?: boolean }
+  options?: { force?: boolean; resetExpiredAfterCheck?: boolean }
 ): Promise<SyncResult> {
   const db = requireDb();
   const lockKey = `tournament:${tournamentId}`;
   const force = options?.force ?? false;
+  const resetExpiredAfterCheck = options?.resetExpiredAfterCheck ?? false;
 
   const lock = await acquireSyncLock(lockKey, force);
   if (!lock.acquired) {
@@ -1676,6 +1731,7 @@ export async function syncTournament(
   let updatedGames = 0;
   let createdChallenges = 0;
   let completedMatches = 0;
+  let resetExpiredGames = 0;
   let forfeitedGames: ForfeitedGameSummary[] = [];
   let rateLimited = false;
 
@@ -1948,6 +2004,16 @@ export async function syncTournament(
       };
     }
 
+    // À la reprise, si des parties encore marquées `creee` viennent tout juste
+    // d'être détectées comme expirées lors de la vérification Lichess, on les
+    // remet aussitôt en `a_creer` pour recréer leurs liens dans ce même cycle.
+    if (resetExpiredAfterCheck) {
+      resetExpiredGames = await resetExpiredGamesForTournament(
+        tournamentId,
+        new Date()
+      );
+    }
+
     // Détection d'absence (1 min) : si un joueur est hors ligne alors que son
     // adversaire est en ligne sur Lichess, il est déclaré forfait afin de ne
     // pas bloquer l'ensemble du tournoi.
@@ -2082,6 +2148,7 @@ export async function syncTournament(
       updatedGames,
       createdChallenges,
       completedMatches,
+      resetExpiredGames,
       forfeitedGames,
       rateLimited,
     };

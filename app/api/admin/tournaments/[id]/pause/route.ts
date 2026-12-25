@@ -61,17 +61,23 @@ export async function POST(
     let syncResult = null;
     if (!result.paused) {
       try {
-        syncResult = await syncTournament(tournamentId, { force: true });
+        syncResult = await syncTournament(tournamentId, {
+          force: true,
+          resetExpiredAfterCheck: true,
+        });
       } catch {
         // La reprise reste active même si Lichess répond temporairement avec erreur.
         syncResult = null;
       }
     }
 
+    const totalResetExpiredGames =
+      result.resetExpiredGames + (syncResult?.resetExpiredGames ?? 0);
+
     return NextResponse.json({
       ok: true,
       paused: result.paused,
-      resetExpiredGames: result.resetExpiredGames,
+      resetExpiredGames: totalResetExpiredGames,
       syncResult,
     });
   } catch (err) {

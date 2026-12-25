@@ -4,6 +4,7 @@ import {
   evaluateSeries,
   getSeriesGameColors,
   resolveArmageddonWinner,
+  resolveKnockoutGameSlot,
   type SeriesGameRecord,
 } from "@/lib/series";
 
@@ -162,5 +163,83 @@ describe("séries de 3 parties (phase finale)", () => {
     expect(evalResult.decidedByArmageddon).toBe(true);
     expect(evalResult.winnerId).toBe("A");
     expect(evalResult.loserId).toBe("B");
+  });
+
+  it("réutilise une partie `a_creer` existante après reprise d'un tournoi", () => {
+    const games: SeriesGameRecord[] = [
+      {
+        gameNumber: 1,
+        isArmageddon: false,
+        whitePlayerId: "A",
+        blackPlayerId: "B",
+        status: "a_creer",
+        result: null,
+      },
+      {
+        gameNumber: 2,
+        isArmageddon: false,
+        whitePlayerId: "B",
+        blackPlayerId: "A",
+        status: "a_creer",
+        result: null,
+      },
+    ];
+
+    // La série redemande la partie 1 même si des lignes `a_creer` sont déjà en base.
+    const evalResult = evaluateSeries(games, "A", "B");
+    expect(evalResult.isComplete).toBe(false);
+    expect(evalResult.nextAction).toBe("create_game_1");
+
+    // Le créneau 1 est réutilisé (et non ignoré), le créneau 3 n'existe pas encore.
+    expect(resolveKnockoutGameSlot(games, 1)).toBe(games[0]);
+    expect(resolveKnockoutGameSlot(games, 3)).toBeNull();
+
+    // Un créneau déjà créé, en cours, terminé, annulé ou expiré est bloqué pour éviter les doublons.
+    const occupied: SeriesGameRecord[] = [
+      { ...games[0]!, status: "creee" },
+      { ...games[1]!, status: "terminee", result: "white" },
+    ];
+    expect(resolveKnockoutGameSlot(occupied, 1)).toBeUndefined();
+    expect(resolveKnockoutGameSlot(occupied, 2)).toBeUndefined();
+  });
+
+  it("conserve la ligne `a_creer` pour l'Armageddon après reprise", () => {
+    const games: SeriesGameRecord[] = [
+      {
+        gameNumber: 1,
+        isArmageddon: false,
+        whitePlayerId: "A",
+        blackPlayerId: "B",
+        status: "terminee",
+        result: "white",
+      },
+      {
+        gameNumber: 2,
+        isArmageddon: false,
+        whitePlayerId: "B",
+        blackPlayerId: "A",
+        status: "terminee",
+        result: "white",
+      },
+      {
+        gameNumber: 3,
+        isArmageddon: false,
+        whitePlayerId: "A",
+        blackPlayerId: "B",
+        status: "terminee",
+        result: "draw",
+      },
+      {
+        gameNumber: 4,
+        isArmageddon: true,
+        whitePlayerId: "B",
+        blackPlayerId: "A",
+        status: "a_creer",
+        result: null,
+      },
+    ];
+
+    expect(evaluateSeries(games, "A", "B").nextAction).toBe("create_armageddon");
+    expect(resolveKnockoutGameSlot(games, 4)).toBe(games[3]);
   });
 });

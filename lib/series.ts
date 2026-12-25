@@ -266,3 +266,19 @@ export function evaluateSeries(
     nextAction,
   };
 }
+
+/**
+ * Détermine si un créneau de partie de phase finale (`gameNumber`) peut être
+ * créé ou réutilisé après une reprise de tournoi (défi expiré remis en `a_creer`).
+ * - `null` : aucune ligne n'existe, il faut insérer une nouvelle partie.
+ * - `T` : une ligne `a_creer` existe, il faut la mettre à jour avec le nouveau défi.
+ * - `undefined` : le créneau est déjà occupé par une partie créée/en cours/terminée/annulée/expirée.
+ */
+export function resolveKnockoutGameSlot<
+  T extends Pick<SeriesGameRecord, "gameNumber" | "status">,
+>(matchGames: readonly T[], nextGameNumber: number): T | null | undefined {
+  const existing = matchGames.find((g) => g.gameNumber === nextGameNumber);
+  if (!existing) return null;
+  if (existing.status === "a_creer") return existing;
+  return undefined;
+}
