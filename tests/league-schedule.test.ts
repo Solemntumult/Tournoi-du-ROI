@@ -5,6 +5,7 @@ import {
   generateDoubleRoundRobinSchedule,
   getDoubleRoundRobinTotalRounds,
   hasLeagueFirstPlaceTie,
+  isLeagueRoundComplete,
   planLeagueScheduleDates,
 } from "@/lib/league-schedule";
 
@@ -172,5 +173,13 @@ describe("Ligue des Challengers — calendrier aller-retour", () => {
       matchDays: [3, 5, 0],
     });
     expect(tooLong.success).toBe(false);
+  });
+
+  it("ne considère pas une journée terminée tant qu'un match est expiré", () => {
+    expect(isLeagueRoundComplete(["terminee", "terminee", "annulee"])).toBe(true);
+    expect(isLeagueRoundComplete(["terminee", "expiree"])).toBe(false);
+    expect(isLeagueRoundComplete(["terminee", "a_creer"])).toBe(false);
+    expect(isLeagueRoundComplete(["terminee", "creee"])).toBe(false);
+    expect(isLeagueRoundComplete(["terminee", "en_cours"])).toBe(false);
   });
 });

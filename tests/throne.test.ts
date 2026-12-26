@@ -3,6 +3,7 @@ import {
   DUEL_REGULAR_GAMES,
   evaluateSeries,
   getSeriesGameColors,
+  resolveKnockoutGameSlot,
   type SeriesGameRecord,
 } from "@/lib/series";
 import { resolveThroneFromEvents, type ThroneEventInput } from "@/lib/throne";
@@ -94,6 +95,55 @@ describe("Duel pour le Trône — série en 6 parties + Armageddon", () => {
     expect(finalRes.isComplete).toBe(true);
     expect(finalRes.decidedByArmageddon).toBe(true);
     expect(finalRes.winnerId).toBe("challenger");
+  });
+
+  it("réutilise une ligne `a_creer` après reprise d'un duel (régulière ou Armageddon)", () => {
+    const games = [
+      makeDuelGame(1, "white"),
+      {
+        ...makeDuelGame(2, "draw"),
+        status: "a_creer" as const,
+        result: null,
+      },
+    ];
+    const evalRegular = evaluateSeries(
+      games,
+      "king",
+      "challenger",
+      DUEL_REGULAR_GAMES
+    );
+    expect(evalRegular.nextGameNumber).toBe(2);
+    expect(resolveKnockoutGameSlot(games, 2)).toBe(games[1]);
+    expect(resolveKnockoutGameSlot(games, 3)).toBeNull();
+    expect(resolveKnockoutGameSlot(games, 1)).toBeUndefined();
+
+    const tiedWithPendingArma: SeriesGameRecord[] = [
+      makeDuelGame(1, "white"),
+      makeDuelGame(2, "white"),
+      makeDuelGame(3, "white"),
+      makeDuelGame(4, "white"),
+      makeDuelGame(5, "white"),
+      makeDuelGame(6, "white"),
+      {
+        gameNumber: 7,
+        isArmageddon: true,
+        whitePlayerId: "king",
+        blackPlayerId: "challenger",
+        status: "a_creer",
+        result: null,
+      },
+    ];
+    const evalArma = evaluateSeries(
+      tiedWithPendingArma,
+      "king",
+      "challenger",
+      DUEL_REGULAR_GAMES
+    );
+    expect(evalArma.nextAction).toBe("create_armageddon");
+    expect(evalArma.nextGameNumber).toBe(7);
+    expect(resolveKnockoutGameSlot(tiedWithPendingArma, 7)).toBe(
+      tiedWithPendingArma[6]
+    );
   });
 });
 

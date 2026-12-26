@@ -13,6 +13,7 @@ import type { ForfeitedGameSummary } from "./forfeit-notifications";
 import {
   LEAGUE_MIN_PLAYERS,
   generateDoubleRoundRobinSchedule,
+  isLeagueRoundComplete,
   planLeagueScheduleDates,
 } from "./league-schedule";
 import {
@@ -231,8 +232,28 @@ export async function setLeaguePaused(
             eq(challengerMatches.status, "expiree")
           )
         )
-        .returning({ id: challengerMatches.id });
+        .returning({
+          id: challengerMatches.id,
+          roundId: challengerMatches.roundId,
+        });
       resetExpiredMatches = updated.length;
+
+      // Rouvre défensivement les journées éventuellement marquées `termine`
+      // contenant des matchs expirés qui viennent d'être remis en `a_creer`.
+      const affectedRoundIds = Array.from(
+        new Set(updated.map((m) => m.roundId))
+      );
+      if (affectedRoundIds.length > 0) {
+        await db
+          .update(challengerRounds)
+          .set({ status: "en_cours", updatedAt: now })
+          .where(
+            and(
+              inArray(challengerRounds.id, affectedRoundIds),
+              eq(challengerRounds.status, "termine")
+            )
+          );
+      }
     }
   }
 
@@ -862,9 +883,30 @@ export async function syncLeague(
         registered.length >= LEAGUE_MIN_PLAYERS &&
         ((closeReached && startReached) || (fullReached && startReached))
       ) {
-        const launchRes = await launchChallengerLeague(leagueId);
-        createdChallenges += launchRes.createdChallenges;
-        if (launchRes.rateLimited) rateLimited = true;
+        try {
+          const launchRes = await launchChallengerLeague(leagueId);
+          createdChallenges += launchRes.createdChallenges;
+          if (launchRes.rateLimited) rateLimited = true;
+        } catch (err) {
+          if (err instanceof LichessRateLimitError) {
+            rateLimited = true;
+          } else {
+            const reason =
+              err instanceof Error
+                ? err.message
+                : "Impossible de lancer automatiquement la ligue.";
+            await releaseLeagueSyncLock(lockKey);
+            return {
+              synced: false,
+              reason,
+              checkedGames: 0,
+              updatedGames: 0,
+              createdChallenges: 0,
+              completedRounds: 0,
+              rateLimited: false,
+            };
+          }
+        }
       }
 
       await releaseLeagueSyncLock(
@@ -1045,12 +1087,7 @@ export async function syncLeague(
       for (const round of roundRows) {
         if (round.status === "termine" || round.status === "annule") continue;
         const rMatches = allMatches.filter((m) => m.roundId === round.id);
-        const allDone = rMatches.every(
-          (m) =>
-            m.status === "terminee" ||
-            m.status === "annulee" ||
-            m.status === "expiree"
-        );
+        const allDone = isLeagueRoundComplete(rMatches.map((m) => m.status));
         if (allDone && round.opensAt.getTime() <= Date.now()) {
           await db
             .update(challengerRounds)

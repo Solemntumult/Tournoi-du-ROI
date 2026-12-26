@@ -19,16 +19,24 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, reason: "DB non configurée." });
   }
 
-  const [results, leagueResults, duelResults] = await Promise.all([
-    syncAllActiveTournaments(),
-    syncAllActiveLeagues(),
-    syncAllActiveDuels(),
-  ]);
-  return NextResponse.json({
-    ok: true,
-    count: results.length + leagueResults.length + duelResults.length,
-    results,
-    leagueResults,
-    duelResults,
-  });
+  const results = await syncAllActiveTournaments();
+  let rateLimited = results.some((r) => r.result.rateLimited);
+
+  const leagueResults = rateLimited ? [] : await syncAllActiveLeagues();
+  rateLimited = rateLimited || leagueResults.some((r) => r.result.rateLimited);
+
+  const duelResults = rateLimited ? [] : await syncAllActiveDuels();
+  rateLimited = rateLimited || duelResults.some((r) => r.result.rateLimited);
+
+  return NextResponse.json(
+    {
+      ok: true,
+      rateLimited,
+      count: results.length + leagueResults.length + duelResults.length,
+      results,
+      leagueResults,
+      duelResults,
+    },
+    { status: rateLimited ? 429 : 200 }
+  );
 }

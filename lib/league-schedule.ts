@@ -406,6 +406,26 @@ export function computeLeagueStandings(
 }
 
 /**
+ * Indique si une journée de Ligue des Challengers est réellement terminée.
+ * Les matchs `expiree` bloquent la clôture tant qu'ils ne sont pas rejoués
+ * (après reprise de pause) ou corrigés par l'organisateur.
+ */
+export function isLeagueRoundComplete(
+  matchStatuses: readonly (
+    | "a_creer"
+    | "creee"
+    | "en_cours"
+    | "terminee"
+    | "annulee"
+    | "expiree"
+  )[]
+): boolean {
+  return matchStatuses.every(
+    (status) => status === "terminee" || status === "annulee"
+  );
+}
+
+/**
  * Indique s'il existe une égalité non départagée pour la 1re place de la Ligue
  * (place de Challenger officiel).
  */

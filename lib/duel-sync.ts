@@ -33,6 +33,7 @@ import {
   drawArmageddonColors,
   evaluateSeries,
   getSeriesGameColors,
+  resolveKnockoutGameSlot,
 } from "./series";
 import { TEMPO_KNOCKOUT_BETWEEN_GAMES_MS } from "./tempo";
 
@@ -257,13 +258,21 @@ async function createDuelGameChallenge(params: {
   duel: typeof throneDuels.$inferSelect;
   gameNumber: number;
   isArmageddon: boolean;
+  existingGame?: typeof throneDuelGames.$inferSelect | null;
 }): Promise<boolean> {
-  const { duel, gameNumber, isArmageddon } = params;
+  const { duel, gameNumber, isArmageddon, existingGame } = params;
   const db = requireDb();
 
-  const colors = isArmageddon
-    ? drawArmageddonColors("king", "challenger")
-    : getSeriesGameColors("king", "challenger", gameNumber);
+  // Lorsqu'on réutilise une ligne `a_creer` (ex: après expiration et reprise),
+  // on conserve ses couleurs déjà tirées (essentiel pour l'équité de l'Armageddon).
+  const colors = existingGame
+    ? {
+        whitePlayerId: existingGame.whiteSide,
+        blackPlayerId: existingGame.blackSide,
+      }
+    : isArmageddon
+      ? drawArmageddonColors("king", "challenger")
+      : getSeriesGameColors("king", "challenger", gameNumber);
 
   const whiteSide = colors.whitePlayerId === "challenger" ? "challenger" : "king";
   const blackSide = colors.blackPlayerId === "king" ? "king" : "challenger";
@@ -297,18 +306,35 @@ async function createDuelGameChallenge(params: {
     name: `${duel.title} - ${gameLabel}`,
   });
 
-  await db.insert(throneDuelGames).values({
-    duelId: duel.id,
-    gameNumber,
-    isArmageddon,
-    whiteSide,
-    blackSide,
-    lichessGameId: challenge.id,
-    lichessUrl: challenge.url,
-    lichessStatus: "created",
-    status: "creee",
-    expiresAt: new Date(expiresAtMs),
-  });
+  if (existingGame) {
+    await db
+      .update(throneDuelGames)
+      .set({
+        whiteSide,
+        blackSide,
+        lichessGameId: challenge.id,
+        lichessUrl: challenge.url,
+        lichessStatus: "created",
+        status: "creee",
+        result: null,
+        expiresAt: new Date(expiresAtMs),
+        updatedAt: new Date(),
+      })
+      .where(eq(throneDuelGames.id, existingGame.id));
+  } else {
+    await db.insert(throneDuelGames).values({
+      duelId: duel.id,
+      gameNumber,
+      isArmageddon,
+      whiteSide,
+      blackSide,
+      lichessGameId: challenge.id,
+      lichessUrl: challenge.url,
+      lichessStatus: "created",
+      status: "creee",
+      expiresAt: new Date(expiresAtMs),
+    });
+  }
 
   return true;
 }
@@ -937,9 +963,11 @@ export async function syncDuel(
       ) {
         const nextNum = evaluation.nextGameNumber;
         const isArmageddon = evaluation.nextAction === "create_armageddon";
-        const alreadyExists = allGames.some((g) => g.gameNumber === nextNum);
+        // Evite tout doublon tout en réutilisant une ligne `a_creer` (ex: après
+        // expiration et reprise du duel).
+        const existingSlot = resolveKnockoutGameSlot(allGames, nextNum);
 
-        if (!alreadyExists) {
+        if (existingSlot !== undefined) {
           let blocked = false;
           if (!isArmageddon && nextNum > 1) {
             const gate = await evaluateDuelTempoGate(duelId, nextNum);
@@ -952,6 +980,7 @@ export async function syncDuel(
                 duel,
                 gameNumber: nextNum,
                 isArmageddon,
+                existingGame: existingSlot,
               });
               if (ok) createdChallenges += 1;
             } catch (err) {

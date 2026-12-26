@@ -65,15 +65,23 @@ export async function POST(request: Request) {
     });
   }
 
-  const [results, leagueResults, duelResults] = await Promise.all([
-    syncAllActiveTournaments(),
-    syncAllActiveLeagues(),
-    syncAllActiveDuels(),
-  ]);
-  return NextResponse.json({
-    synced: true,
-    results,
-    leagueResults,
-    duelResults,
-  });
+  const results = await syncAllActiveTournaments();
+  let rateLimited = results.some((r) => r.result.rateLimited);
+
+  const leagueResults = rateLimited ? [] : await syncAllActiveLeagues();
+  rateLimited = rateLimited || leagueResults.some((r) => r.result.rateLimited);
+
+  const duelResults = rateLimited ? [] : await syncAllActiveDuels();
+  rateLimited = rateLimited || duelResults.some((r) => r.result.rateLimited);
+
+  return NextResponse.json(
+    {
+      synced: true,
+      rateLimited,
+      results,
+      leagueResults,
+      duelResults,
+    },
+    { status: rateLimited ? 429 : 200 }
+  );
 }
