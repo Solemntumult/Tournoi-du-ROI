@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { isDatabaseConfigured } from "@/db";
+import { syncAllActiveDuels } from "@/lib/duel-sync";
+import { syncAllActiveLeagues } from "@/lib/league-sync";
 import { syncAllActiveTournaments } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +19,16 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, reason: "DB non configurée." });
   }
 
-  const results = await syncAllActiveTournaments();
-  return NextResponse.json({ ok: true, count: results.length, results });
+  const [results, leagueResults, duelResults] = await Promise.all([
+    syncAllActiveTournaments(),
+    syncAllActiveLeagues(),
+    syncAllActiveDuels(),
+  ]);
+  return NextResponse.json({
+    ok: true,
+    count: results.length + leagueResults.length + duelResults.length,
+    results,
+    leagueResults,
+    duelResults,
+  });
 }

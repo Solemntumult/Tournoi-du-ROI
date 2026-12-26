@@ -62,6 +62,24 @@ export const gameStatusEnum = pgEnum("game_status", [
 export const gameResultEnum = pgEnum("game_result", ["white", "black", "draw"]);
 
 /**
+ * Statut global d'une Ligue des Challengers.
+ */
+export const leagueStatusEnum = pgEnum("league_status", [
+  "inscriptions",
+  "en_cours",
+  "terminee",
+]);
+
+/**
+ * Statut d'un Duel pour le Trône (Roi vs Challenger).
+ */
+export const duelStatusEnum = pgEnum("duel_status", [
+  "en_attente",
+  "en_cours",
+  "termine",
+]);
+
+/**
  * Table des tournois.
  */
 export const tournaments = pgTable("tournament", {
@@ -237,7 +255,7 @@ export const auditLogs = pgTable("audit_log", {
     onDelete: "set null",
   }),
   action: text("action").notNull(),
-  entityType: text("entity_type").notNull(), // ex: "game", "match", "tournament"
+  entityType: text("entity_type").notNull(), // ex: "game", "match", "tournament", "league", "duel"
   entityId: text("entity_id").notNull(),
   reason: text("reason"),
   details: jsonb("details"),
@@ -245,3 +263,217 @@ export const auditLogs = pgTable("audit_log", {
     .notNull()
     .defaultNow(),
 });
+
+/**
+ * Ligue des Challengers (format aller-retour mensuel type championnat de football).
+ */
+export const challengerLeagues = pgTable("challenger_league", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  status: leagueStatusEnum("status").notNull().default("inscriptions"),
+  maxPlayers: integer("max_players").notNull().default(10),
+  clockLimitSeconds: integer("clock_limit_seconds").notNull(),
+  clockIncrementSeconds: integer("clock_increment_seconds").notNull(),
+  rated: boolean("rated").notNull().default(false),
+  registrationClosesAt: timestamp("registration_closes_at", {
+    withTimezone: true,
+  }).notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  matchDays: jsonb("match_days").$type<number[]>().notNull(), // 0 (dim.) à 6 (sam.)
+  matchTimeHour: integer("match_time_hour").notNull().default(20),
+  matchTimeMinute: integer("match_time_minute").notNull().default(0),
+  timezoneOffsetMinutes: integer("timezone_offset_minutes").notNull().default(-60),
+  allowDoubleHeader: boolean("allow_double_header").notNull().default(true),
+  gracePeriodMinutes: integer("grace_period_minutes").notNull().default(15),
+  roundWindowHours: integer("round_window_hours").notNull().default(24),
+  currentRound: integer("current_round").notNull().default(0),
+  reigningKingName: text("reigning_king_name"),
+  reigningKingUsername: text("reigning_king_username"),
+  championPlayerId: uuid("champion_player_id"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Joueurs inscrits à une Ligue des Challengers.
+ */
+export const challengerPlayers = pgTable(
+  "challenger_player",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => challengerLeagues.id, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    lichessUsername: text("lichess_username").notNull(),
+    lichessUsernameDisplay: text("lichess_username_display").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("challenger_player_league_username_idx").on(
+      table.leagueId,
+      table.lichessUsername
+    ),
+  ]
+);
+
+/**
+ * Journée planifiée d'une Ligue des Challengers (calendrier connu à l'avance).
+ */
+export const challengerRounds = pgTable(
+  "challenger_round",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => challengerLeagues.id, { onDelete: "cascade" }),
+    roundNumber: integer("round_number").notNull(),
+    opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    graceEndsAt: timestamp("grace_ends_at", { withTimezone: true }).notNull(),
+    closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
+    status: matchStatusEnum("status").notNull().default("a_jouer"),
+    challengesCreatedAt: timestamp("challenges_created_at", {
+      withTimezone: true,
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("challenger_round_league_number_idx").on(
+      table.leagueId,
+      table.roundNumber
+    ),
+  ]
+);
+
+/**
+ * Match individuel d'une journée de la Ligue des Challengers.
+ */
+export const challengerMatches = pgTable(
+  "challenger_match",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => challengerLeagues.id, { onDelete: "cascade" }),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => challengerRounds.id, { onDelete: "cascade" }),
+    roundNumber: integer("round_number").notNull(),
+    whitePlayerId: uuid("white_player_id")
+      .notNull()
+      .references(() => challengerPlayers.id, { onDelete: "cascade" }),
+    blackPlayerId: uuid("black_player_id")
+      .notNull()
+      .references(() => challengerPlayers.id, { onDelete: "cascade" }),
+    lichessGameId: text("lichess_game_id").unique(),
+    lichessUrl: text("lichess_url"),
+    lichessStatus: text("lichess_status"),
+    status: gameStatusEnum("status").notNull().default("a_creer"),
+    result: gameResultEnum("result"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("challenger_match_round_players_idx").on(
+      table.roundId,
+      table.whitePlayerId,
+      table.blackPlayerId
+    ),
+  ]
+);
+
+/**
+ * Duel pour le Trône opposant le Roi en titre au vainqueur de la Ligue des Challengers.
+ * Format : 6 parties (alternance 3B/3N, arrêt anticipé à 3,5 pts) + Armageddon.
+ */
+export const throneDuels = pgTable("throne_duel", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  leagueId: uuid("league_id")
+    .unique()
+    .references(() => challengerLeagues.id, { onDelete: "set null" }),
+  sourceTournamentId: uuid("source_tournament_id").references(
+    () => tournaments.id,
+    { onDelete: "set null" }
+  ),
+  kingDisplayName: text("king_display_name").notNull(),
+  kingLichessUsername: text("king_lichess_username").notNull(),
+  kingLichessUsernameDisplay: text("king_lichess_username_display").notNull(),
+  challengerDisplayName: text("challenger_display_name").notNull(),
+  challengerLichessUsername: text("challenger_lichess_username").notNull(),
+  challengerLichessUsernameDisplay: text(
+    "challenger_lichess_username_display"
+  ).notNull(),
+  clockLimitSeconds: integer("clock_limit_seconds").notNull(),
+  clockIncrementSeconds: integer("clock_increment_seconds").notNull(),
+  armageddonLimitSeconds: integer("armageddon_limit_seconds").notNull(),
+  armageddonIncrementSeconds: integer("armageddon_increment_seconds").notNull(),
+  rated: boolean("rated").notNull().default(false),
+  roundWindowHours: integer("round_window_hours").notNull().default(48),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+  status: duelStatusEnum("status").notNull().default("en_attente"),
+  winnerSide: text("winner_side"), // "king" | "challenger"
+  winnerDisplayName: text("winner_display_name"),
+  winnerLichessUsername: text("winner_lichess_username"),
+  winnerLichessUsernameDisplay: text("winner_lichess_username_display"),
+  crownedAt: timestamp("crowned_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Parties Lichess individuelles d'un Duel pour le Trône (1 à 6 + Armageddon n°7).
+ */
+export const throneDuelGames = pgTable(
+  "throne_duel_game",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    duelId: uuid("duel_id")
+      .notNull()
+      .references(() => throneDuels.id, { onDelete: "cascade" }),
+    gameNumber: integer("game_number").notNull(),
+    isArmageddon: boolean("is_armageddon").notNull().default(false),
+    whiteSide: text("white_side").notNull(), // "king" | "challenger"
+    blackSide: text("black_side").notNull(), // "king" | "challenger"
+    lichessGameId: text("lichess_game_id").unique(),
+    lichessUrl: text("lichess_url"),
+    lichessStatus: text("lichess_status"),
+    status: gameStatusEnum("status").notNull().default("a_creer"),
+    result: gameResultEnum("result"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("throne_duel_game_number_idx").on(
+      table.duelId,
+      table.gameNumber
+    ),
+  ]
+);

@@ -27,11 +27,13 @@ function formatRemaining(totalSeconds: number): string {
  */
 export function TempoCountdown({
   tournamentId,
+  duelId,
   resumeAtIso,
   serverNowIso,
   message,
 }: {
-  tournamentId: string;
+  tournamentId?: string;
+  duelId?: string;
   resumeAtIso: string;
   serverNowIso: string;
   message: string;
@@ -98,7 +100,7 @@ export function TempoCountdown({
         await fetch("/api/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tournamentId }),
+          body: JSON.stringify(duelId ? { duelId } : { tournamentId }),
         });
       } catch {
         // Silencieux : la synchronisation automatique périodique prendra le relais.
@@ -109,7 +111,7 @@ export function TempoCountdown({
     return () => {
       cancelled = true;
     };
-  }, [remainingSeconds, router, tournamentId]);
+  }, [duelId, remainingSeconds, router, tournamentId]);
 
   async function handleToggleSound() {
     const next = !soundOn;

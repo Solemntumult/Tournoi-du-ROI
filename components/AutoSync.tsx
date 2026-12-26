@@ -11,13 +11,17 @@ import type { ForfeitedGameSummary } from "@/lib/forfeit-notifications";
  */
 export function AutoSync({
   tournamentId,
+  leagueId,
+  duelId,
   enabled,
   intervalSeconds,
   hasWaitingGames = false,
   noShowDeadlinesIso = [],
   serverNowIso,
 }: {
-  tournamentId: string;
+  tournamentId?: string;
+  leagueId?: string;
+  duelId?: string;
   enabled: boolean;
   intervalSeconds?: number;
   hasWaitingGames?: boolean;
@@ -26,13 +30,19 @@ export function AutoSync({
 }) {
   const router = useRouter();
   const runningRef = useRef(false);
+  const scopeId = tournamentId ?? leagueId ?? duelId ?? "";
   const effectiveInterval = intervalSeconds ?? (hasWaitingGames ? 16 : 30);
   const deadlinesKey = noShowDeadlinesIso.join("|");
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !scopeId) return;
 
     let active = true;
+    const syncPayload = tournamentId
+      ? { tournamentId }
+      : leagueId
+        ? { leagueId }
+        : { duelId };
 
     async function runSync() {
       if (runningRef.current) return;
@@ -41,13 +51,16 @@ export function AutoSync({
         const res = await fetch("/api/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tournamentId }),
+          body: JSON.stringify(syncPayload),
         });
         if (!active || !res.ok) return;
         const data = (await res.json().catch(() => null)) as {
           updatedGames?: number;
           createdChallenges?: number;
           completedMatches?: number;
+          completedRounds?: number;
+          duelCompleted?: boolean;
+          createdDuelId?: string | null;
           forfeitedGames?: ForfeitedGameSummary[];
         } | null;
 
@@ -57,7 +70,7 @@ export function AutoSync({
           window.dispatchEvent(
             new CustomEvent("tdr:sync-result", {
               detail: {
-                tournamentId,
+                tournamentId: scopeId,
                 forfeitedGames: data.forfeitedGames,
               },
             })
@@ -68,6 +81,9 @@ export function AutoSync({
           (data.updatedGames ?? 0) > 0 ||
           (data.createdChallenges ?? 0) > 0 ||
           (data.completedMatches ?? 0) > 0 ||
+          (data.completedRounds ?? 0) > 0 ||
+          Boolean(data.duelCompleted) ||
+          Boolean(data.createdDuelId) ||
           (data.forfeitedGames?.length ?? 0) > 0
         ) {
           router.refresh();
@@ -94,7 +110,7 @@ export function AutoSync({
     };
     const handleLinkClicked = (event: Event) => {
       const custom = event as CustomEvent<{ tournamentId?: string }>;
-      if (custom.detail?.tournamentId === tournamentId) {
+      if (custom.detail?.tournamentId === scopeId) {
         window.setTimeout(() => {
           void runSync();
         }, 1200);
@@ -134,7 +150,7 @@ export function AutoSync({
       window.removeEventListener("tdr:game-link-clicked", handleLinkClicked);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, effectiveInterval, router, tournamentId, deadlinesKey, serverNowIso]);
+  }, [enabled, effectiveInterval, router, scopeId, tournamentId, leagueId, duelId, deadlinesKey, serverNowIso]);
 
   return null;
 }

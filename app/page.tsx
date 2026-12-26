@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { getDb, isDatabaseConfigured } from "@/db";
-import { matches, players, tournaments } from "@/db/schema";
+import { challengerLeagues, players, throneDuels, tournaments } from "@/db/schema";
 import { getPausedTournamentIds } from "@/lib/sync";
+import { getCurrentReigningKing } from "@/lib/throne";
 import {
   ArrowRightIcon,
   CalendarIcon,
@@ -10,7 +11,11 @@ import {
   UsersIcon,
 } from "@/components/ChessIcons";
 import { LocalDateTime } from "@/components/LocalDateTime";
-import { TournamentStatusBadge } from "@/components/StatusBadge";
+import {
+  DuelStatusBadge,
+  LeagueStatusBadge,
+  TournamentStatusBadge,
+} from "@/components/StatusBadge";
 
 export const dynamic = "force-dynamic";
 
@@ -25,31 +30,55 @@ interface TournamentCardItem {
   createdAt: Date;
 }
 
-interface CurrentChampion {
-  tournamentId: string;
-  tournamentName: string;
-  displayName: string;
-  lichessUsernameDisplay: string;
-  endedAt: Date;
+interface LeagueCardSummary {
+  id: string;
+  name: string;
+  status: string;
+  maxPlayers: number;
+  startsAt: Date;
+}
+
+interface DuelCardSummary {
+  id: string;
+  title: string;
+  status: string;
+  kingDisplayName: string;
+  challengerDisplayName: string;
 }
 
 async function loadHomeData(): Promise<{
   configured: boolean;
   error: string | null;
   items: TournamentCardItem[];
-  champion: CurrentChampion | null;
+  champion: Awaited<ReturnType<typeof getCurrentReigningKing>>;
+  featuredLeague: LeagueCardSummary | null;
+  featuredDuel: DuelCardSummary | null;
 }> {
   if (!isDatabaseConfigured()) {
-    return { configured: false, error: null, items: [], champion: null };
+    return {
+      configured: false,
+      error: null,
+      items: [],
+      champion: null,
+      featuredLeague: null,
+      featuredDuel: null,
+    };
   }
 
   try {
     const db = getDb();
     if (!db) {
-      return { configured: false, error: null, items: [], champion: null };
+      return {
+        configured: false,
+        error: null,
+        items: [],
+        champion: null,
+        featuredLeague: null,
+        featuredDuel: null,
+      };
     }
 
-    const [rows, playerCounts, finishedFinals] = await Promise.all([
+    const [rows, playerCounts, leagues, duels, champion] = await Promise.all([
       db
         .select({
           id: tournaments.id,
@@ -70,13 +99,27 @@ async function loadHomeData(): Promise<{
         .groupBy(players.tournamentId),
       db
         .select({
-          tournamentId: matches.tournamentId,
-          winnerId: matches.winnerId,
-          updatedAt: matches.updatedAt,
+          id: challengerLeagues.id,
+          name: challengerLeagues.name,
+          status: challengerLeagues.status,
+          maxPlayers: challengerLeagues.maxPlayers,
+          startsAt: challengerLeagues.startsAt,
         })
-        .from(matches)
-        .where(eq(matches.phase, "finale"))
-        .orderBy(desc(matches.updatedAt)),
+        .from(challengerLeagues)
+        .orderBy(desc(challengerLeagues.createdAt))
+        .limit(5),
+      db
+        .select({
+          id: throneDuels.id,
+          title: throneDuels.title,
+          status: throneDuels.status,
+          kingDisplayName: throneDuels.kingDisplayName,
+          challengerDisplayName: throneDuels.challengerDisplayName,
+        })
+        .from(throneDuels)
+        .orderBy(desc(throneDuels.createdAt))
+        .limit(5),
+      getCurrentReigningKing(),
     ]);
 
     const countByTournament = new Map(
@@ -91,37 +134,26 @@ async function loadHomeData(): Promise<{
       isPaused: pausedIds.has(row.id),
     }));
 
-    let champion: CurrentChampion | null = null;
-    const finishedTournamentIds = new Map(
-      items.filter((t) => t.status === "termine").map((t) => [t.id, t])
-    );
+    const featuredLeague =
+      leagues.find((l) => l.status === "en_cours") ??
+      leagues.find((l) => l.status === "inscriptions") ??
+      leagues[0] ??
+      null;
 
-    const latestFinal = finishedFinals.find(
-      (m) => m.winnerId && finishedTournamentIds.has(m.tournamentId)
-    );
-    if (latestFinal && latestFinal.winnerId) {
-      const [winner] = await db
-        .select({
-          displayName: players.displayName,
-          lichessUsernameDisplay: players.lichessUsernameDisplay,
-        })
-        .from(players)
-        .where(eq(players.id, latestFinal.winnerId))
-        .limit(1);
+    const featuredDuel =
+      duels.find((d) => d.status === "en_cours") ??
+      duels.find((d) => d.status === "en_attente") ??
+      duels[0] ??
+      null;
 
-      const t = finishedTournamentIds.get(latestFinal.tournamentId);
-      if (winner && t) {
-        champion = {
-          tournamentId: t.id,
-          tournamentName: t.name,
-          displayName: winner.displayName,
-          lichessUsernameDisplay: winner.lichessUsernameDisplay,
-          endedAt: latestFinal.updatedAt,
-        };
-      }
-    }
-
-    return { configured: true, error: null, items, champion };
+    return {
+      configured: true,
+      error: null,
+      items,
+      champion,
+      featuredLeague,
+      featuredDuel,
+    };
   } catch {
     return {
       configured: true,
@@ -129,12 +161,21 @@ async function loadHomeData(): Promise<{
         "Connexion à la base de données impossible pour le moment. Vérifiez que DATABASE_URL est valide.",
       items: [],
       champion: null,
+      featuredLeague: null,
+      featuredDuel: null,
     };
   }
 }
 
 export default async function HomePage() {
-  const { configured, error, items, champion } = await loadHomeData();
+  const {
+    configured,
+    error,
+    items,
+    champion,
+    featuredLeague,
+    featuredDuel,
+  } = await loadHomeData();
 
   // Tournoi mis en avant : en cours prioritaire, sinon à venir, sinon le plus récent.
   const featured =
@@ -278,13 +319,18 @@ export default async function HomePage() {
               </span>
               <div className="space-y-0.5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
-                  Champion en titre
+                  Roi en titre
+                  {champion.defensesCount > 0
+                    ? ` · ${champion.defensesCount} défense${
+                        champion.defensesCount > 1 ? "s" : ""
+                      }`
+                    : ""}
                 </p>
                 <p className="font-display text-2xl font-semibold text-ink sm:text-3xl">
                   {champion.displayName}
                 </p>
                 <p className="text-xs text-ink-secondary">
-                  {champion.tournamentName} ·{" "}
+                  {champion.originName} ·{" "}
                   <span className="text-ink-muted">
                     @{champion.lichessUsernameDisplay}
                   </span>
@@ -297,6 +343,65 @@ export default async function HomePage() {
               <ArrowRightIcon className="h-4 w-4" />
             </span>
           </Link>
+        </section>
+      ) : null}
+
+      {/* Accès Ligue des Challengers & Duels pour le Trône */}
+      {featuredLeague || featuredDuel ? (
+        <section className="grid gap-4 md:grid-cols-2 animate-reveal-delay-1">
+          {featuredLeague ? (
+            <Link
+              href={`/ligue/${featuredLeague.id}`}
+              className="tdr-card-interactive group flex flex-col justify-between gap-4 p-5"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gold">
+                    Ligue des Challengers
+                  </span>
+                  <LeagueStatusBadge status={featuredLeague.status} />
+                </div>
+                <h3 className="font-display text-2xl font-semibold text-ink group-hover:text-gold transition-colors">
+                  {featuredLeague.name}
+                </h3>
+                <p className="text-xs text-ink-secondary">
+                  Aller-retour mensuel · Début :{" "}
+                  <LocalDateTime iso={featuredLeague.startsAt.toISOString()} />
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gold">
+                <span>Voir la ligue</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+          ) : null}
+
+          {featuredDuel ? (
+            <Link
+              href={`/duels/${featuredDuel.id}`}
+              className="tdr-card-interactive group flex flex-col justify-between gap-4 p-5"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gold">
+                    Duel pour le Trône
+                  </span>
+                  <DuelStatusBadge status={featuredDuel.status} />
+                </div>
+                <h3 className="font-display text-2xl font-semibold text-ink group-hover:text-gold transition-colors">
+                  {featuredDuel.title}
+                </h3>
+                <p className="text-xs text-ink-secondary">
+                  {featuredDuel.kingDisplayName} (Roi) vs{" "}
+                  {featuredDuel.challengerDisplayName} (Challenger)
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gold">
+                <span>Suivre le Duel (6 parties + Armageddon)</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+          ) : null}
         </section>
       ) : null}
 
