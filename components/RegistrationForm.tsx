@@ -84,7 +84,7 @@ export function RegistrationForm({
             ? "Inscription enregistrée — Le tournoi est lancé"
             : "Inscription enregistrée"}
         </h2>
-        <p className="text-sm text-ink">
+        <p className="tdr-desc text-ink">
           <strong>{registered.displayName}</strong> est inscrit au tournoi{" "}
           <strong>{tournamentName}</strong> avec le compte Lichess{" "}
           <strong className="text-gold">
@@ -93,17 +93,16 @@ export function RegistrationForm({
           .
         </p>
         {autoStartInfo?.autoStarted ? (
-          <p className="text-sm text-ink-secondary">
+          <p className="tdr-desc">
             Tous les joueurs sont inscrits : le tirage des poules et les matchs
-            n°1 (toutes poules confondues) ont été lancés automatiquement
+            n°1 ont été lancés automatiquement
             {autoStartInfo.createdChallenges > 0
               ? ` (${autoStartInfo.createdChallenges} défis Lichess créés).`
               : "."}
           </p>
         ) : autoStartInfo?.waitingForStartAt ? (
-          <p className="text-sm text-ink-secondary">
-            Le tournoi est désormais complet. Le tirage des poules et les matchs
-            démarreront automatiquement le{" "}
+          <p className="tdr-desc">
+            Le tournoi est complet et démarrera automatiquement le{" "}
             <strong className="text-gold">
               <LocalDateTime iso={autoStartInfo.waitingForStartAt} />
             </strong>
@@ -111,22 +110,19 @@ export function RegistrationForm({
           </p>
         ) : null}
         {autoStartInfo?.roundOpenError ? (
-          <p className="rounded-md border border-gold-border bg-gold-soft px-3 py-2 text-xs text-gold">
-            Certains défis Lichess seront créés automatiquement au prochain
-            rafraîchissement ({autoStartInfo.roundOpenError}).
+          <p className="tdr-note text-xs">
+            Certains défis Lichess seront créés au prochain rafraîchissement (
+            {autoStartInfo.roundOpenError}).
           </p>
         ) : null}
-        <div className="flex flex-wrap gap-3 pt-2 text-sm">
-          <Link
-            href={`/t/${tournamentId}`}
-            className="tdr-btn-primary px-4 py-2 text-sm"
-          >
+        <div className="flex flex-wrap gap-3 pt-2">
+          <Link href={`/t/${tournamentId}`} className="tdr-btn-primary">
             Voir les poules et le classement
           </Link>
           {autoStartInfo?.autoStarted ? (
             <Link
               href={`/t/${tournamentId}/matchs`}
-              className="tdr-btn-secondary px-4 py-2 text-sm"
+              className="tdr-btn-secondary"
             >
               Voir les matchs
             </Link>
@@ -138,11 +134,8 @@ export function RegistrationForm({
 
   return (
     <form onSubmit={handleSubmit} className="tdr-card p-6 space-y-5">
-      <div className="space-y-1.5">
-        <label
-          htmlFor="display-name"
-          className="block text-sm font-medium text-ink"
-        >
+      <div className="space-y-2">
+        <label htmlFor="display-name" className="tdr-label">
           Nom affiché
         </label>
         <input
@@ -156,16 +149,10 @@ export function RegistrationForm({
           onChange={(event) => setDisplayName(event.target.value)}
           className="tdr-input"
         />
-        <p className="text-xs text-ink-muted">
-          Nom visible dans les poules, les matchs et le classement.
-        </p>
       </div>
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="lichess-username"
-          className="block text-sm font-medium text-ink"
-        >
+      <div className="space-y-2">
+        <label htmlFor="lichess-username" className="tdr-label">
           Identifiant Lichess
         </label>
         <input
@@ -179,23 +166,15 @@ export function RegistrationForm({
           onChange={(event) => setLichessUsername(event.target.value)}
           className="tdr-input"
         />
-        <p className="text-xs text-ink-muted">
-          Votre compte est vérifié automatiquement sur lichess.org. Chaque
-          compte ne peut être inscrit qu&apos;une seule fois.
+        <p className="text-xs leading-relaxed text-ink-muted">
+          Compte vérifié automatiquement sur lichess.org (1 inscription par
+          pseudo).
         </p>
       </div>
 
-      {error ? (
-        <p className="rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss">
-          {error}
-        </p>
-      ) : null}
+      {error ? <p className="tdr-note tdr-note-ko">{error}</p> : null}
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="tdr-btn-primary w-full px-4 py-2.5 text-sm"
-      >
+      <button type="submit" disabled={submitting} className="tdr-btn-primary w-full">
         {submitting ? "Vérification Lichess en cours..." : "S'inscrire"}
       </button>
     </form>

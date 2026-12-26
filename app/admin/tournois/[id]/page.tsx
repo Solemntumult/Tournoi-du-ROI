@@ -93,33 +93,26 @@ export default async function AdminTournamentDetailPage({
 
   return (
     <div className="space-y-8 animate-reveal">
-      <section className="space-y-2 border-b border-line pb-5">
+      <section className="space-y-2 border-b-2 border-line pb-5">
         <Link
           href="/admin"
           className="text-xs font-medium text-ink-secondary hover:text-gold transition-colors"
         >
           ← Retour à l&apos;administration
         </Link>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
           {tournament.name}
         </h1>
-        <p className="text-sm text-ink-secondary">
+        <p className="tdr-desc">
           {TOURNAMENT_STATUS_LABELS[tournament.status] ?? tournament.status} ·
           Corrections manuelles et journal d&apos;audit
         </p>
       </section>
 
-      <section className="space-y-3">
-        <div className="space-y-1">
-          <h2 className="font-display text-2xl font-semibold text-ink">
-            Corrections manuelles
-          </h2>
-          <p className="text-xs text-ink-secondary">
-            À utiliser uniquement en cas de forfait, problème technique ou
-            décision arbitrale. Chaque modification est inscrite dans le journal
-            d&apos;audit ci-dessous.
-          </p>
-        </div>
+      <section className="space-y-4">
+        <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+          Corrections manuelles
+        </h2>
 
         {gameRows.length === 0 ? (
           <div className="tdr-card p-6 text-sm text-ink-secondary">
@@ -134,8 +127,8 @@ export default async function AdminTournamentDetailPage({
         )}
       </section>
 
-      <section className="space-y-3">
-        <h2 className="font-display text-2xl font-semibold text-ink">
+      <section className="space-y-4">
+        <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
           Journal d&apos;audit
         </h2>
         {logs.length === 0 ? (
@@ -143,26 +136,26 @@ export default async function AdminTournamentDetailPage({
             Aucune entrée enregistrée.
           </div>
         ) : (
-          <div className="tdr-card overflow-hidden">
+          <div className="tdr-table-wrap">
             <div className="overflow-x-auto tdr-scroll">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-b border-line bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              <table className="tdr-table">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Action</th>
-                    <th className="px-4 py-3">Motif / Détail</th>
+                    <th>Date</th>
+                    <th>Action</th>
+                    <th>Motif / Détail</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line/80">
+                <tbody>
                   {logs.map((entry) => (
                     <tr key={entry.id}>
-                      <td className="px-4 py-3 whitespace-nowrap tabular-nums text-ink-secondary">
+                      <td className="whitespace-nowrap tabular-nums text-ink-secondary">
                         {entry.createdAt.toLocaleString("fr-FR")}
                       </td>
-                      <td className="px-4 py-3 font-medium text-ink">
+                      <td className="font-medium text-ink">
                         {ACTION_LABELS[entry.action] ?? entry.action}
                       </td>
-                      <td className="px-4 py-3 text-ink-secondary">
+                      <td className="text-ink-secondary">
                         {entry.reason ? (
                           <span>{entry.reason}</span>
                         ) : (

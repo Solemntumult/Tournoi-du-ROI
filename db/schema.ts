@@ -477,3 +477,116 @@ export const throneDuelGames = pgTable(
     ),
   ]
 );
+
+/**
+ * Paramètres globaux du Club d'échecs de l'EPAC (code d'accès, visibilité, WhatsApp).
+ */
+export const clubSettings = pgTable("club_setting", {
+  key: text("key").primaryKey(), // "global"
+  clubAccessCode: text("club_access_code"),
+  communityPublicRead: boolean("community_public_read").notNull().default(false),
+  whatsappGroupUrl: text("whatsapp_group_url"),
+  whatsappChannelUrl: text("whatsapp_channel_url"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Parties d'échecs partagées par les membres (Lichess, Chess.com, PGN).
+ */
+export const sharedGames = pgTable("shared_game", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  sourcePlatform: text("source_platform").notNull(), // "lichess" | "chesscom" | "pgn"
+  gameUrl: text("game_url"),
+  pgn: text("pgn").notNull(),
+  whitePlayer: text("white_player").notNull(),
+  blackPlayer: text("black_player").notNull(),
+  result: text("result").notNull().default("*"),
+  eventContext: text("event_context"),
+  notes: text("notes"),
+  authorName: text("author_name").notNull(),
+  authorPseudo: text("author_pseudo").notNull(),
+  isAdminAuthor: boolean("is_admin_author").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Articles / publications du blog communautaire du club (façon Reddit).
+ */
+export const blogPosts = pgTable("blog_post", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  category: text("category").notNull(), // "actualites" | "analyse" | "tournois" | "club" | "autre"
+  content: text("content").notNull(),
+  externalUrl: text("external_url"),
+  pgn: text("pgn"),
+  authorName: text("author_name").notNull(),
+  authorPseudo: text("author_pseudo").notNull(),
+  isAdminAuthor: boolean("is_admin_author").notNull().default(false),
+  pinned: boolean("pinned").notNull().default(false),
+  voteScore: integer("vote_score").notNull().default(1),
+  commentCount: integer("comment_count").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Votes des membres sur les publications du blog (1 vote par membre et par publication).
+ */
+export const blogVotes = pgTable(
+  "blog_vote",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => blogPosts.id, { onDelete: "cascade" }),
+    voterKey: text("voter_key").notNull(),
+    value: integer("value").notNull(), // 1 ou -1
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("blog_vote_post_voter_idx").on(table.postId, table.voterKey),
+  ]
+);
+
+/**
+ * Commentaires et réponses imbriquées sous les publications du blog.
+ */
+export const blogComments = pgTable("blog_comment", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  postId: uuid("post_id")
+    .notNull()
+    .references(() => blogPosts.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id"),
+  authorName: text("author_name").notNull(),
+  authorPseudo: text("author_pseudo").notNull(),
+  isAdminAuthor: boolean("is_admin_author").notNull().default(false),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Messages du tchat interactif du Club d'échecs de l'EPAC.
+ */
+export const chatMessages = pgTable("chat_message", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  authorName: text("author_name").notNull(),
+  authorPseudo: text("author_pseudo").notNull(),
+  isAdminAuthor: boolean("is_admin_author").notNull().default(false),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

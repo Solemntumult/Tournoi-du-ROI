@@ -9,7 +9,7 @@ import {
 } from "@/lib/forfeit-notifications";
 import { ensureAudioUnlockListeners, playForfeitVictorySound } from "@/lib/sound";
 import { readWatchedGameIds } from "@/components/LichessGameLink";
-import { BellIcon, CheckIcon, CloseIcon } from "@/components/ChessIcons";
+import { CheckIcon, CloseIcon } from "@/components/ChessIcons";
 
 const DISMISSED_STORAGE_PREFIX = "tdr:dismissed-forfeits:";
 const NOTIFIED_STORAGE_PREFIX = "tdr:notified-forfeits:";
@@ -36,25 +36,10 @@ function writeIdSet(key: string, ids: Set<string>): void {
   }
 }
 
-function getInitialNotificationPermission(): NotificationPermission | "unsupported" {
-  if (typeof window === "undefined" || !("Notification" in window)) {
-    return "unsupported";
-  }
-  return window.Notification.permission;
-}
-
-/**
- * Surveille les victoires par forfait (absence > 1 min sur Lichess) :
- * - envoie une notification navigateur + alerte sonore + titre d'onglet
- *   même si le joueur est encore sur l'onglet Lichess
- * - affiche un bandeau clair au retour sur le site du tournoi.
- */
 export function ForfeitNotifier({
   tournamentId,
   forfeitedGames,
   currentPlayerId = null,
-  hasWaitingGames = false,
-  showWaitingTip = false,
 }: {
   tournamentId: string;
   forfeitedGames: ForfeitedGameSummary[];
@@ -72,15 +57,10 @@ export function ForfeitNotifier({
   const [watchedIds, setWatchedIds] = useState<Set<string>>(() =>
     readWatchedGameIds(tournamentId)
   );
-  const [permission, setPermission] = useState<
-    NotificationPermission | "unsupported"
-  >(() => getInitialNotificationPermission());
 
   const originalTitleRef = useRef<string | null>(null);
-  const isMountedRef = useRef(true);
 
   useEffect(() => {
-    isMountedRef.current = true;
     ensureAudioUnlockListeners();
 
     const restoreTitle = () => {
@@ -104,9 +84,6 @@ export function ForfeitNotifier({
         next.add(clickedId);
         return next;
       });
-      if ("Notification" in window) {
-        setPermission(window.Notification.permission);
-      }
     };
 
     const handleSyncResult = (event: Event) => {
@@ -172,7 +149,6 @@ export function ForfeitNotifier({
     window.addEventListener("tdr:sync-result", handleSyncResult);
 
     return () => {
-      isMountedRef.current = false;
       document.removeEventListener("visibilitychange", restoreTitle);
       window.removeEventListener("tdr:game-link-clicked", handleLinkClicked);
       window.removeEventListener("tdr:sync-result", handleSyncResult);
@@ -207,19 +183,7 @@ export function ForfeitNotifier({
     });
   }
 
-  async function handleEnableNotifications() {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    try {
-      const result = await window.Notification.requestPermission();
-      if (isMountedRef.current) {
-        setPermission(result);
-      }
-    } catch {
-      // Silencieux.
-    }
-  }
-
-  if (visibleForfeits.length === 0 && !(showWaitingTip && hasWaitingGames)) {
+  if (visibleForfeits.length === 0) {
     return null;
   }
 
@@ -231,7 +195,7 @@ export function ForfeitNotifier({
           <div
             key={forfeit.gameId}
             role="status"
-            className={`flex items-start justify-between gap-4 rounded-xl border px-4 py-3.5 text-sm shadow-sm ${
+            className={`flex items-start justify-between gap-4 rounded-[14px] border-2 px-4 py-3.5 text-sm shadow-sm ${
               alert.isPersonalLoss
                 ? "border-loss-border bg-loss-soft text-ink"
                 : "border-win-border bg-win-soft text-ink"
@@ -255,7 +219,7 @@ export function ForfeitNotifier({
                 >
                   {alert.title}
                 </p>
-                <p className="text-xs leading-relaxed text-ink-secondary sm:text-sm">
+                <p className="text-sm leading-relaxed text-ink-secondary">
                   {alert.body}
                 </p>
                 {!currentPlayerId ? (
@@ -264,7 +228,7 @@ export function ForfeitNotifier({
                       href={`/t/${tournamentId}/joueur/${encodeURIComponent(
                         forfeit.winnerUsername.toLowerCase()
                       )}`}
-                      className="font-medium text-gold hover:underline"
+                      className="font-semibold text-gold hover:underline"
                     >
                       Voir la fiche de {forfeit.winnerName} →
                     </Link>
@@ -277,42 +241,13 @@ export function ForfeitNotifier({
               type="button"
               onClick={() => handleDismiss(forfeit.gameId)}
               aria-label="Fermer la notification"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-card/80 hover:text-ink transition-colors"
+              className="tdr-btn-icon shrink-0"
             >
               <CloseIcon className="h-4 w-4" />
             </button>
           </div>
         );
       })}
-
-      {showWaitingTip && hasWaitingGames ? (
-        <div className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface/80 px-4 py-3 text-xs text-ink-secondary sm:flex-row sm:items-center sm:justify-between">
-          <p className="leading-relaxed">
-            <strong className="font-medium text-ink">
-              Astuce en cas d&apos;attente sur Lichess :
-            </strong>{" "}
-            gardez cet onglet ouvert après avoir cliqué sur le lien du match. Si
-            votre adversaire reste hors ligne plus d&apos;1 minute, le défi se
-            ferme et votre victoire par forfait est notifiée ici.
-          </p>
-
-          {permission === "default" ? (
-            <button
-              type="button"
-              onClick={handleEnableNotifications}
-              className="tdr-btn-secondary shrink-0 px-3 py-1.5 text-xs"
-            >
-              <BellIcon className="h-3.5 w-3.5 text-gold" />
-              <span>Activer les alertes navigateur</span>
-            </button>
-          ) : permission === "granted" ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-win-border bg-win-soft px-2.5 py-1 text-[11px] font-medium text-win">
-              <BellIcon className="h-3.5 w-3.5" />
-              <span>Alertes navigateur actives</span>
-            </span>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }

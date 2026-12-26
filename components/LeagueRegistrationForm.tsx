@@ -76,7 +76,7 @@ export function LeagueRegistrationForm({
             ? "Inscription enregistrée — Le calendrier est généré"
             : "Inscription enregistrée"}
         </h2>
-        <p className="text-sm text-ink">
+        <p className="tdr-desc text-ink">
           <strong>{registered.displayName}</strong> est inscrit à{" "}
           <strong>{leagueName}</strong> avec le compte Lichess{" "}
           <strong className="text-gold">
@@ -85,23 +85,20 @@ export function LeagueRegistrationForm({
           .
         </p>
         {registered.autoStarted ? (
-          <p className="text-sm text-ink-secondary">
+          <p className="tdr-desc">
             La ligue est complète et les {registered.totalRounds} journées
             aller-retour ont été planifiées.
           </p>
         ) : null}
-        <div className="flex flex-wrap gap-3 pt-2 text-sm">
-          <Link
-            href={`/ligue/${leagueId}`}
-            className="tdr-btn-primary px-4 py-2 text-sm"
-          >
+        <div className="flex flex-wrap gap-3 pt-2">
+          <Link href={`/ligue/${leagueId}`} className="tdr-btn-primary">
             Voir le classement et le calendrier
           </Link>
           <Link
             href={`/ligue/${leagueId}/joueur/${encodeURIComponent(
               registered.lichessUsernameDisplay.toLowerCase()
             )}`}
-            className="tdr-btn-secondary px-4 py-2 text-sm"
+            className="tdr-btn-secondary"
           >
             Ma fiche joueur
           </Link>
@@ -113,19 +110,16 @@ export function LeagueRegistrationForm({
   return (
     <form onSubmit={handleSubmit} className="tdr-card p-6 space-y-5">
       {reigningKingUsername ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-3.5 py-2.5 text-xs text-ink">
-          Rappel : le Roi en titre (
+        <p className="tdr-note text-xs">
+          Le Roi en titre (
           <strong className="text-gold">@{reigningKingUsername}</strong>) est
-          qualifié d&apos;office pour le Duel final et ne peut pas s&apos;inscrire
-          à la Ligue des Challengers.
+          qualifié d&apos;office pour le Duel final et ne participe pas à la
+          Ligue.
         </p>
       ) : null}
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="league-display-name"
-          className="block text-sm font-medium text-ink"
-        >
+      <div className="space-y-2">
+        <label htmlFor="league-display-name" className="tdr-label">
           Nom affiché
         </label>
         <input
@@ -141,11 +135,8 @@ export function LeagueRegistrationForm({
         />
       </div>
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="league-lichess-username"
-          className="block text-sm font-medium text-ink"
-        >
+      <div className="space-y-2">
+        <label htmlFor="league-lichess-username" className="tdr-label">
           Identifiant Lichess
         </label>
         <input
@@ -159,22 +150,14 @@ export function LeagueRegistrationForm({
           onChange={(event) => setLichessUsername(event.target.value)}
           className="tdr-input"
         />
-        <p className="text-xs text-ink-muted">
-          Votre compte est vérifié automatiquement sur lichess.org.
+        <p className="text-xs leading-relaxed text-ink-muted">
+          Compte vérifié automatiquement sur lichess.org.
         </p>
       </div>
 
-      {error ? (
-        <p className="rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss">
-          {error}
-        </p>
-      ) : null}
+      {error ? <p className="tdr-note tdr-note-ko">{error}</p> : null}
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="tdr-btn-primary w-full px-4 py-2.5 text-sm"
-      >
+      <button type="submit" disabled={submitting} className="tdr-btn-primary w-full">
         {submitting ? "Vérification Lichess en cours..." : "Rejoindre la ligue"}
       </button>
     </form>

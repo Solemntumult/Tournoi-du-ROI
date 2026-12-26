@@ -130,7 +130,7 @@ export function ChampionCelebration({
         className="pointer-events-none fixed inset-0 h-full w-full z-0"
       />
 
-      <section className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-gold-border bg-card/95 backdrop-blur-md chess-grid-subtle px-6 py-12 text-center shadow-lg sm:px-14 sm:py-16 space-y-7 animate-reveal">
+      <section className="relative z-10 w-full max-w-2xl overflow-hidden rounded-[20px] border border-gold-border bg-card/95 backdrop-blur-md chess-grid-subtle px-6 py-12 text-center shadow-[0_18px_48px_rgba(154,111,29,0.14)] sm:px-14 sm:py-16 space-y-7 animate-reveal">
         <div className="inline-flex items-center gap-2 rounded-full border border-gold-border bg-gold-soft px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
           <span>Tournoi terminé</span>
         </div>

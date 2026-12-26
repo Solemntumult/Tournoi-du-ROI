@@ -68,17 +68,17 @@ export default async function LeagueRegistrationPage({
 
   return (
     <div className="mx-auto max-w-lg space-y-6 animate-reveal">
-      <div className="space-y-2.5 border-b border-line pb-5">
+      <div className="space-y-2.5 border-b-2 border-line pb-5">
         <Link
           href={`/ligue/${league.id}`}
           className="text-xs font-medium text-ink-secondary hover:text-gold transition-colors"
         >
           ← Retour à la ligue
         </Link>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+        <p className="tdr-label text-gold">
           Inscription · Ligue des Challengers
         </p>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
           {league.name}
         </h1>
         <p className="text-sm text-ink-secondary tabular-nums">

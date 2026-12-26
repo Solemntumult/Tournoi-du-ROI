@@ -30,13 +30,13 @@ function formatPlayerGameOutcome(
   if (result === "draw") {
     if (isArmageddon) {
       return isWhite
-        ? { label: "Nulle (défaite Armageddon)", toneClass: "text-loss" }
-        : { label: "Nulle (victoire Armageddon)", toneClass: "text-win" };
+        ? { label: "Nulle · défaite Armageddon", toneClass: "text-loss" }
+        : { label: "Nulle · victoire Armageddon", toneClass: "text-win" };
     }
     return { label: "Match nul", toneClass: "text-ink-secondary" };
   }
   const won = (result === "white" && isWhite) || (result === "black" && !isWhite);
-  const suffix = lichessStatus === "forfeit" ? " (forfait)" : "";
+  const suffix = lichessStatus === "forfeit" ? " · forfait" : "";
   return won
     ? { label: `Victoire${suffix}`, toneClass: "text-win" }
     : { label: `Défaite${suffix}`, toneClass: "text-loss" };
@@ -116,7 +116,7 @@ export default async function PlayerPage({
         serverNowIso={overview.serverNowIso}
       />
 
-      <section className="space-y-4 border-b border-line pb-6 animate-reveal">
+      <section className="space-y-4 border-b-2 border-line pb-6 animate-reveal">
         <div className="flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
           <Link
             href={
@@ -124,7 +124,7 @@ export default async function PlayerPage({
                 ? `/t/${tournament.id}?details=1`
                 : `/t/${tournament.id}`
             }
-            className="inline-flex items-center gap-1.5 hover:text-gold transition-colors"
+            className="inline-flex items-center gap-1.5 font-medium hover:text-gold transition-colors"
           >
             <ArrowLeftIcon className="h-3.5 w-3.5" />
             <span>{tournament.name}</span>
@@ -137,17 +137,17 @@ export default async function PlayerPage({
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1">
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
               {player.displayName}
             </h1>
-            <p className="text-sm text-ink-secondary">
+            <p className="text-sm leading-relaxed text-ink-secondary">
               Compte Lichess :{" "}
               <a
                 href={`https://lichess.org/@/${encodeURIComponent(player.lichessUsernameDisplay)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-gold hover:underline"
+                className="font-semibold text-gold hover:underline"
               >
                 @{player.lichessUsernameDisplay}
               </a>
@@ -156,17 +156,17 @@ export default async function PlayerPage({
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {playerGroup ? (
-              <span className="rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink-secondary">
+              <span className="rounded-full border border-line-strong bg-surface px-3 py-1 font-semibold text-ink-secondary">
                 Poule {playerGroup.name}
               </span>
             ) : null}
             {isBestThird ? (
-              <span className="rounded-full border border-gold-border bg-gold-soft px-3 py-1 font-medium text-gold">
-                Qualifié (meilleur{" "}
-                {getExtraQualifierLabel(tournament.qualifiersPerGroup, "short")})
+              <span className="rounded-full border border-gold-border bg-gold-soft px-3 py-1 font-semibold text-gold">
+                Qualifié · meilleur{" "}
+                {getExtraQualifierLabel(tournament.qualifiersPerGroup, "short")}
               </span>
             ) : isQualified && playerGroup?.isComplete ? (
-              <span className="rounded-full border border-win-border bg-win-soft px-3 py-1 font-medium text-win">
+              <span className="rounded-full border border-win-border bg-win-soft px-3 py-1 font-semibold text-win">
                 Qualifié
               </span>
             ) : null}
@@ -175,14 +175,14 @@ export default async function PlayerPage({
       </section>
 
       {tournament.status === "termine" ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-border bg-gold-soft px-4 py-3 text-sm animate-reveal">
+        <div className="tdr-note flex flex-wrap items-center justify-between gap-3 animate-reveal">
           <span className="inline-flex items-center gap-2 font-medium text-ink">
             <CrownIcon className="h-4 w-4 text-gold" />
             <span>Ce tournoi est terminé.</span>
           </span>
           <Link
             href={`/t/${tournament.id}`}
-            className="tdr-btn-primary px-3.5 py-1.5 text-xs"
+            className="tdr-btn-primary tdr-btn-sm"
           >
             Voir la page de victoire
           </Link>
@@ -193,20 +193,17 @@ export default async function PlayerPage({
         tournamentId={tournament.id}
         forfeitedGames={overview.forfeitedGames}
         currentPlayerId={player.id}
-        hasWaitingGames={hasWaitingGames}
-        showWaitingTip={syncEnabled && !isPaused}
       />
 
       {isPaused && tournament.status !== "termine" ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
-          <strong className="text-gold">Tournoi en pause</strong> — les
-          nouveaux matchs sont temporairement suspendus jusqu&apos;à la reprise
-          décidée par l&apos;organisateur.
+        <p className="tdr-note animate-reveal">
+          <strong className="text-gold">Tournoi en pause</strong> — prochains
+          matchs suspendus jusqu&apos;à la reprise.
         </p>
       ) : null}
 
       {!isPaused && tournament.status !== "termine" && overview.tempo ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
+        <p className="tdr-note animate-reveal">
           <strong className="text-gold">Temps de repos</strong> —{" "}
           <TempoCountdown
             tournamentId={tournament.id}
@@ -438,18 +435,18 @@ export default async function PlayerPage({
             Aucun match de poule programmé pour le moment.
           </div>
         ) : (
-          <div className="tdr-card overflow-hidden">
+          <div className="tdr-table-wrap">
             <div className="overflow-x-auto tdr-scroll">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-b border-line bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              <table className="tdr-table">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3">Match</th>
-                    <th className="px-4 py-3">Adversaire</th>
-                    <th className="px-4 py-3">Couleur</th>
-                    <th className="px-4 py-3 text-right">Statut / Résultat</th>
+                    <th>Match</th>
+                    <th>Adversaire</th>
+                    <th>Couleur</th>
+                    <th className="text-right">Statut / Résultat</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line/80">
+                <tbody>
                   {myGroupMatches.map((match) => {
                     const game = match.games[0];
                     const isWhite = game

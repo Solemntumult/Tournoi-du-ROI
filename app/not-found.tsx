@@ -17,9 +17,9 @@ export default function NotFound() {
         </p>
       </div>
       <div className="pt-2">
-        <Link href="/" className="tdr-btn-primary px-5 py-2.5 text-sm">
+        <Link href="/" className="tdr-btn-primary">
           <ArrowLeftIcon className="h-4 w-4" />
-          <span>Retour aux tournois</span>
+          <span>Retour à l&apos;accueil</span>
         </Link>
       </div>
     </div>

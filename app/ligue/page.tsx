@@ -46,25 +46,16 @@ export default async function ChallengerLeaguesPage() {
 
   return (
     <div className="space-y-10">
-      <section className="space-y-4 border-b border-line pb-7 animate-reveal">
-        <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
-          <CrownIcon className="h-4 w-4" />
-          <span>Championnat mensuel · Aller-Retour</span>
-        </p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+      <section className="text-center border-b border-line pb-5 animate-reveal">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-ink leading-[1.22] sm:text-4xl">
           Ligue des Challengers
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-ink-secondary sm:text-base">
-          Championnat en matchs aller-retour sur le mois (barème 3 / 1 / 0). Le
-          premier du classement obtient le droit exclusif d&apos;affronter le
-          Roi en titre dans un Duel pour le Trône.
-        </p>
       </section>
 
       {reigningKing ? (
         <section className="tdr-card border-gold-border/70 bg-gradient-to-r from-card via-card to-gold-soft/35 p-5 sm:p-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between animate-reveal">
           <div className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold-border bg-gold-soft text-gold">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold">
               <CrownIcon className="h-5 w-5" />
             </span>
             <div>
@@ -74,7 +65,7 @@ export default async function ChallengerLeaguesPage() {
               <p className="font-display text-2xl font-semibold text-ink">
                 {reigningKing.displayName}{" "}
                 <span className="font-sans text-sm font-normal text-ink-muted">
-                  (@{reigningKing.lichessUsernameDisplay})
+                  · @{reigningKing.lichessUsernameDisplay}
                 </span>
               </p>
             </div>

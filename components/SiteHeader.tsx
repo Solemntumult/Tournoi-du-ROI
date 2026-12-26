@@ -3,19 +3,38 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CloseIcon, CrownIcon, MenuIcon } from "@/components/ChessIcons";
+import {
+  CloseIcon,
+  LightbulbIcon,
+  MenuIcon,
+  SettingsIcon,
+} from "@/components/ChessIcons";
+import { HeaderGuideModal } from "@/components/HeaderGuideModal";
+import { HeaderSettingsModal } from "@/components/HeaderSettingsModal";
 
-const NAV_ITEMS = [
-  { href: "/", label: "Tournois" },
+const BASE_NAV_ITEMS = [
+  { href: "/tournois", label: "Tournois" },
   { href: "/ligue", label: "Ligue" },
   { href: "/duels", label: "Duels" },
-  { href: "/roi-du-mois", label: "Le Roi du Mois" },
-  { href: "/admin", label: "Administration" },
+  { href: "/roi-du-mois", label: "Roi du Mois" },
+  { href: "/parties", label: "Parties" },
+  { href: "/blog", label: "Blog" },
+  { href: "/tchat", label: "Tchat" },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({
+  showAdminNav = false,
+}: {
+  showAdminNav?: boolean;
+}) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const navItems = showAdminNav
+    ? [...BASE_NAV_ITEMS, { href: "/admin", label: "Admin" }]
+    : BASE_NAV_ITEMS;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -26,101 +45,145 @@ export function SiteHeader() {
   }, []);
 
   const isActive = (href: string) => {
-    if (href === "/") {
-      return pathname === "/" || pathname.startsWith("/t/");
+    if (href === "/tournois") {
+      return pathname === "/tournois" || pathname.startsWith("/t/");
     }
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-card/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link
-          href="/"
-          className="group inline-flex items-center gap-2.5 text-ink hover:text-gold transition-colors"
-          onClick={() => setMenuOpen(false)}
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-md border border-gold-border bg-gold-soft text-gold transition-colors group-hover:bg-gold/20">
-            <CrownIcon className="h-5 w-5" />
-          </span>
-          <span className="font-display text-xl font-semibold tracking-wide sm:text-2xl">
-            Tournoi du Roi
-          </span>
-        </Link>
+    <>
+      <header className="sticky top-0 z-40 border-b border-line/80 bg-card/88 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 lg:gap-14 px-4 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            className="group inline-flex shrink-0 items-center gap-3 text-ink hover:text-gold transition-colors"
+            onClick={() => setMenuOpen(false)}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-epac.png"
+              alt="Logo Club d'échecs de l'EPAC"
+              width={40}
+              height={40}
+              className="h-9 w-9 sm:h-10 sm:w-10 object-contain transition-transform duration-200 group-hover:scale-105"
+            />
+            <span className="font-display text-lg font-bold tracking-wide sm:text-xl lg:text-2xl whitespace-nowrap">
+              Club d&apos;échecs de l&apos;EPAC
+            </span>
+          </Link>
 
-        {/* Navigation bureau */}
-        <nav
-          aria-label="Navigation principale"
-          className="hidden items-center gap-1 sm:flex"
-        >
-          {NAV_ITEMS.map((item) => {
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`relative rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
-                  active
-                    ? "text-gold"
-                    : "text-ink-secondary hover:bg-surface hover:text-ink"
-                }`}
-              >
-                {item.label}
-                {active ? (
-                  <span className="absolute inset-x-3.5 -bottom-[17px] h-[2px] bg-gold" />
-                ) : null}
-              </Link>
-            );
-          })}
-        </nav>
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Navigation bureau */}
+            <nav
+              aria-label="Navigation principale"
+              className="hidden items-center gap-1 lg:flex"
+            >
+              {navItems.map((item) => {
+                const active = isActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`relative whitespace-nowrap rounded-[10px] px-2.5 xl:px-3 py-2 text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-gradient-to-r from-gold-soft to-gold-soft/50 text-gold font-semibold"
+                        : "text-ink-secondary hover:bg-surface hover:text-ink"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
 
-        {/* Bouton menu mobile */}
-        <button
-          type="button"
-          onClick={() => setMenuOpen((prev) => !prev)}
-          aria-expanded={menuOpen}
-          aria-controls="mobile-nav"
-          aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-line bg-card text-ink-secondary hover:border-line-strong hover:text-ink sm:hidden transition-colors"
-        >
-          {menuOpen ? (
-            <CloseIcon className="h-5 w-5" />
-          ) : (
-            <MenuIcon className="h-5 w-5" />
-          )}
-        </button>
-      </div>
+            {/* Icône paramètres : logo, sons & alertes */}
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setGuideOpen(false);
+                setSettingsOpen(true);
+              }}
+              aria-label="Paramètres du site"
+              title="Paramètres"
+              className="tdr-btn-icon"
+            >
+              <SettingsIcon className="h-[18px] w-[18px]" />
+            </button>
 
-      {/* Menu déroulant mobile */}
-      {menuOpen ? (
-        <nav
-          id="mobile-nav"
-          aria-label="Navigation mobile"
-          className="border-t border-line bg-surface px-4 py-3 sm:hidden animate-reveal"
-        >
-          <div className="flex flex-col gap-1">
-            {NAV_ITEMS.map((item) => {
-              const active = isActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setMenuOpen(false)}
-                  className={`rounded-md px-3 py-2.5 text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-gold-soft text-gold border border-gold-border"
-                      : "text-ink-secondary hover:bg-card hover:text-ink"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+            {/* Icône lampe : guide et règles */}
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setSettingsOpen(false);
+                setGuideOpen(true);
+              }}
+              aria-label="Guide et règles du club"
+              title="Guide et règles"
+              className="tdr-btn-icon text-gold border-gold-border bg-gold-soft hover:bg-gold/20"
+            >
+              <LightbulbIcon className="h-[18px] w-[18px]" />
+            </button>
+
+            {/* Bouton menu mobile / tablette */}
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-nav"
+              aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+              className="tdr-btn-icon lg:hidden"
+            >
+              {menuOpen ? (
+                <CloseIcon className="h-5 w-5" />
+              ) : (
+                <MenuIcon className="h-5 w-5" />
+              )}
+            </button>
           </div>
-        </nav>
+        </div>
+
+        {/* Menu déroulant mobile / tablette */}
+        {menuOpen ? (
+          <nav
+            id="mobile-nav"
+            aria-label="Navigation mobile"
+            className="border-t border-line bg-surface px-4 py-3 lg:hidden animate-reveal"
+          >
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {navItems.map((item) => {
+                const active = isActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMenuOpen(false)}
+                    className={`rounded-[10px] px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-gold-soft text-gold font-semibold"
+                        : "text-ink-secondary hover:bg-card hover:text-ink"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        ) : null}
+      </header>
+
+      {guideOpen ? (
+        <HeaderGuideModal onClose={() => setGuideOpen(false)} />
       ) : null}
-    </header>
+
+      {settingsOpen ? (
+        <HeaderSettingsModal onClose={() => setSettingsOpen(false)} />
+      ) : null}
+    </>
   );
 }

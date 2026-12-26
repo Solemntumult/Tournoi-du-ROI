@@ -123,12 +123,10 @@ export default async function LeagueDetailPage({
       <ForfeitNotifier
         tournamentId={league.id}
         forfeitedGames={forfeitedGames}
-        hasWaitingGames={hasWaitingGames}
-        showWaitingTip={syncEnabled && !isPaused}
       />
 
       {/* En-tête */}
-      <section className="space-y-4 border-b border-line pb-6 animate-reveal">
+      <section className="space-y-4 border-b-2 border-line pb-6 animate-reveal">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-3">
@@ -139,19 +137,18 @@ export default async function LeagueDetailPage({
                 <LocalDateTime iso={league.endsAt.toISOString()} />
               </span>
             </div>
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
               {league.name}
             </h1>
-            <p className="text-sm text-ink-secondary tabular-nums">
-              {players.length} / {league.maxPlayers} joueurs · Cadence{" "}
+            <p className="text-sm leading-relaxed text-ink-secondary tabular-nums">
+              {players.length} / {league.maxPlayers} joueurs ·{" "}
               {formatLeagueClock(
                 league.clockLimitSeconds,
                 league.clockIncrementSeconds
               )}{" "}
-              · Jours : {formatMatchDays(league.matchDays)} à{" "}
+              · {formatMatchDays(league.matchDays)} à{" "}
               {String(league.matchTimeHour).padStart(2, "0")}h
-              {String(league.matchTimeMinute).padStart(2, "0")} (grâce{" "}
-              {league.gracePeriodMinutes} min)
+              {String(league.matchTimeMinute).padStart(2, "0")}
             </p>
           </div>
 
@@ -213,18 +210,16 @@ export default async function LeagueDetailPage({
       ) : null}
 
       {isPaused && league.status !== "terminee" ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink">
+        <p className="tdr-note">
           <strong className="text-gold">Ligue en pause</strong> — l&apos;ouverture
-          des prochaines journées et les forfaits automatiques sont suspendus
-          jusqu&apos;à la reprise.
+          des prochaines journées est suspendue jusqu&apos;à la reprise.
         </p>
       ) : null}
 
       {hasFirstPlaceTie && league.status === "en_cours" ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink">
-          <strong className="text-gold">Égalité en tête</strong> — deux joueurs
-          ou plus terminent à égalité parfaite pour la place de Challenger. Une
-          décision de l&apos;organisateur est attendue.
+        <p className="tdr-note">
+          <strong className="text-gold">Égalité en tête</strong> — une décision de
+          l&apos;organisateur est attendue pour désigner le Challenger.
         </p>
       ) : null}
 
@@ -271,38 +266,30 @@ export default async function LeagueDetailPage({
 
       {/* Classement général (type Ligue 1 / Premier League) */}
       <section className="space-y-4 animate-reveal-delay-1">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div className="space-y-1">
-            <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-              Classement de la Ligue
-            </h2>
-            <p className="text-xs text-ink-muted">
-              Le 1er décroche le billet unique pour affronter le Roi · Victoire
-              3 pts · Nulle 1 pt · Défaite 0 pt
-            </p>
-          </div>
-        </div>
+        <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+          Classement de la Ligue
+        </h2>
 
         {players.length === 0 ? (
           <div className="tdr-card p-6 text-sm text-ink-secondary">
             Aucun joueur inscrit pour le moment.
           </div>
         ) : (
-          <div className="tdr-card overflow-hidden">
+          <div className="tdr-table-wrap">
             <div className="overflow-x-auto tdr-scroll">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-b border-line bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              <table className="tdr-table">
+                <thead>
                   <tr>
-                    <th className="px-3.5 py-3 w-12 text-center">#</th>
-                    <th className="px-3.5 py-3">Joueur</th>
-                    <th className="px-2.5 py-3 text-center">J</th>
-                    <th className="px-2.5 py-3 text-center">V</th>
-                    <th className="px-2.5 py-3 text-center">N</th>
-                    <th className="px-2.5 py-3 text-center">D</th>
-                    <th className="px-4 py-3 text-right">Pts</th>
+                    <th className="w-12 text-center">#</th>
+                    <th>Joueur</th>
+                    <th className="px-2.5 text-center">J</th>
+                    <th className="px-2.5 text-center">V</th>
+                    <th className="px-2.5 text-center">N</th>
+                    <th className="px-2.5 text-center">D</th>
+                    <th className="text-right">Pts</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line/80">
+                <tbody>
                   {standings.map((row) => {
                     const isLeader = row.rank === 1 && row.played > 0;
                     const username =
@@ -378,27 +365,20 @@ export default async function LeagueDetailPage({
       {/* Calendrier aller-retour des journées */}
       {sortedRounds.length > 0 ? (
         <section className="space-y-6 animate-reveal-delay-2">
-          <div className="space-y-1">
-            <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-              Calendrier des journées (Aller / Retour)
-            </h2>
-            <p className="text-xs text-ink-muted">
-              Les liens Lichess ouvrent le matin du jour J. Le forfait
-              automatique (1 min d&apos;absence) ne s&apos;active qu&apos;après
-              l&apos;heure officielle + {league.gracePeriodMinutes} min de grâce.
-            </p>
-          </div>
+          <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+            Calendrier Aller / Retour
+          </h2>
 
           <div className="space-y-6">
             {sortedRounds.map((round) => {
               const half = Math.ceil(rounds.length / 2);
               const legLabel =
-                round.roundNumber <= half ? "Phase Aller" : "Phase Retour";
+                round.roundNumber <= half ? "Aller" : "Retour";
               const graceReached = round.graceEndsAt.getTime() <= nowMs;
 
               return (
                 <div key={round.id} className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line pb-2.5">
                     <div>
                       <h3 className="font-display text-xl font-semibold text-ink">
                         Journée {round.roundNumber}{" "}
@@ -406,14 +386,11 @@ export default async function LeagueDetailPage({
                           · {legLabel}
                         </span>
                       </h3>
-                      <p className="text-xs text-ink-secondary">
-                        Rendez-vous officiel :{" "}
-                        <strong className="text-ink">
-                          <LocalDateTime iso={round.scheduledAt.toISOString()} />
-                        </strong>
+                      <p className="text-xs leading-relaxed text-ink-secondary">
+                        <LocalDateTime iso={round.scheduledAt.toISOString()} />
                         {!graceReached && round.status === "en_cours" ? (
                           <span className="ml-2 text-ink-muted">
-                            (jeu libre ouvert · grâce jusqu&apos;à{" "}
+                            (grâce jusqu&apos;à{" "}
                             <LocalDateTime
                               iso={round.graceEndsAt.toISOString()}
                             />

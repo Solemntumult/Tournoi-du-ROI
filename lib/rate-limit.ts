@@ -22,39 +22,58 @@ export function getClientIpHash(request: Request): string {
 }
 
 /**
- * Limitation de débit serverless (sans mémoire serveur) pour les inscriptions,
- * appuyée sur PostgreSQL (audit_log avec action = 'rate_limit_register').
+ * Limitation de débit générique serverless appuyée sur audit_log.
  */
-export async function checkAndRecordRegistrationRateLimit(
-  request: Request
+export async function checkAndRecordActionRateLimit(
+  request: Request,
+  actionKey: string,
+  entityType: string,
+  maxRequests: number,
+  windowMs: number
 ): Promise<boolean> {
   const db = requireDb();
   const ipHash = getClientIpHash(request);
-  const windowStart = new Date(Date.now() - REGISTER_RATE_LIMIT_WINDOW_MS);
+  const windowStart = new Date(Date.now() - windowMs);
 
   const [countRow] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(auditLogs)
     .where(
       and(
-        sql`${auditLogs.action} = 'rate_limit_register'`,
+        sql`${auditLogs.action} = ${actionKey}`,
         sql`${auditLogs.entityId} = ${ipHash}`,
         gt(auditLogs.createdAt, windowStart)
       )
     );
 
   const recentCount = countRow?.count ?? 0;
-  if (recentCount >= REGISTER_RATE_LIMIT_MAX) {
+  if (recentCount >= maxRequests) {
     return false;
   }
 
   await db.insert(auditLogs).values({
-    action: "rate_limit_register",
-    entityType: "registration",
+    action: actionKey,
+    entityType,
     entityId: ipHash,
     reason: null,
     details: null,
   });
 
   return true;
+}
+
+/**
+ * Limitation de débit serverless (sans mémoire serveur) pour les inscriptions,
+ * appuyée sur PostgreSQL (audit_log avec action = 'rate_limit_register').
+ */
+export async function checkAndRecordRegistrationRateLimit(
+  request: Request
+): Promise<boolean> {
+  return checkAndRecordActionRateLimit(
+    request,
+    "rate_limit_register",
+    "registration",
+    REGISTER_RATE_LIMIT_MAX,
+    REGISTER_RATE_LIMIT_WINDOW_MS
+  );
 }

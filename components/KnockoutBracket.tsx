@@ -1,9 +1,6 @@
 import { PHASE_LABELS, getGameActionLabel } from "@/lib/bracket";
 import type { LoadedMatch, LoadedPlayer } from "@/lib/tournament-data";
-import {
-  ChevronDownIcon,
-  CrownIcon,
-} from "@/components/ChessIcons";
+import { CrownIcon } from "@/components/ChessIcons";
 import { LichessGameLink } from "@/components/LichessGameLink";
 
 const PHASE_ORDER = ["seizieme", "huitieme", "quart", "demi", "finale"] as const;
@@ -37,17 +34,11 @@ export function KnockoutBracket({
 
   return (
     <section className="space-y-5 animate-reveal-delay-1">
-      <div className="space-y-1">
-        <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-          Arbre des phases finales
-        </h2>
-        <p className="text-xs text-ink-muted">
-          Séries en 3 parties avec arrêt anticipé · Armageddon en cas
-          d&apos;égalité (nulle = victoire des Noirs)
-        </p>
-      </div>
+      <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+        Arbre des phases finales
+      </h2>
 
-      <div className="rounded-2xl border border-line bg-surface/70 p-4 sm:p-6 overflow-x-auto tdr-scroll">
+      <div className="rounded-[14px] border border-line bg-surface/65 p-4 sm:p-6 overflow-x-auto tdr-scroll">
         <div
           className="grid min-w-max"
           style={{
@@ -115,11 +106,11 @@ export function KnockoutBracket({
                         ) : null}
 
                         <article
-                          className={`w-full overflow-hidden rounded-lg border transition-colors ${
+                          className={`w-full overflow-hidden rounded-[12px] border transition-colors ${
                             isFinalColumn
                               ? "border-gold-border bg-gradient-to-br from-card to-gold-soft/35 shadow-sm"
                               : activeGame
-                                ? "border-gold-border/60 bg-card"
+                                ? "border-gold-border bg-card shadow-sm"
                                 : "border-line bg-card"
                           }`}
                         >
@@ -275,22 +266,20 @@ export function KnockoutBracket({
 
       {/* Section secondaire repliable : joueurs éliminés */}
       {eliminatedPlayers.length > 0 ? (
-        <details className="tdr-card group overflow-hidden">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-medium text-ink-secondary hover:bg-card-hover/50 transition-colors">
-            <span>
-              Joueurs éliminés{" "}
-              <span className="ml-1 text-ink-muted tabular-nums">
-                ({eliminatedPlayers.length})
-              </span>
+        <details className="tdr-sec">
+          <summary>
+            <span>Joueurs éliminés</span>
+            <span className="tdr-sec-meta tabular-nums">
+              {eliminatedPlayers.length} joueur
+              {eliminatedPlayers.length > 1 ? "s" : ""}
             </span>
-            <ChevronDownIcon className="h-4 w-4 text-ink-muted transition-transform duration-200 group-open:rotate-180" />
           </summary>
-          <div className="border-t border-line bg-surface/50 px-4 py-3.5">
+          <div className="tdr-sec-body bg-surface/40">
             <div className="flex flex-wrap gap-2">
               {eliminatedPlayers.map((player) => (
                 <span
                   key={player.id}
-                  className="inline-flex items-center rounded-md border border-line bg-card px-2.5 py-1 text-xs text-ink-muted"
+                  className="inline-flex items-center rounded-[9px] border border-line-strong bg-card px-3 py-1 text-xs font-medium text-ink-secondary"
                 >
                   {player.displayName}
                 </span>

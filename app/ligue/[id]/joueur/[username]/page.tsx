@@ -95,15 +95,13 @@ export default async function LeaguePlayerPage({
         tournamentId={league.id}
         forfeitedGames={forfeitedGames}
         currentPlayerId={player.id}
-        hasWaitingGames={hasWaitingGames}
-        showWaitingTip={syncEnabled && !isPaused}
       />
 
-      <section className="space-y-4 border-b border-line pb-6 animate-reveal">
+      <section className="space-y-4 border-b-2 border-line pb-6 animate-reveal">
         <div className="flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
           <Link
             href={`/ligue/${league.id}`}
-            className="inline-flex items-center gap-1.5 hover:text-gold transition-colors"
+            className="inline-flex items-center gap-1.5 font-medium hover:text-gold transition-colors"
           >
             <ArrowLeftIcon className="h-3.5 w-3.5" />
             <span>{league.name}</span>
@@ -111,8 +109,8 @@ export default async function LeaguePlayerPage({
           <LeagueStatusBadge status={league.status} paused={isPaused} />
         </div>
 
-        <div className="space-y-1">
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
+        <div className="space-y-1.5">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
             {player.displayName}
           </h1>
           <p className="text-sm text-ink-secondary">
@@ -240,19 +238,19 @@ export default async function LeaguePlayerPage({
             Le calendrier sera affiché dès le lancement de la ligue.
           </div>
         ) : (
-          <div className="tdr-card overflow-hidden">
+          <div className="tdr-table-wrap">
             <div className="overflow-x-auto tdr-scroll">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-b border-line bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              <table className="tdr-table">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3">Journée</th>
-                    <th className="px-4 py-3">Date &amp; Heure</th>
-                    <th className="px-4 py-3">Adversaire</th>
-                    <th className="px-4 py-3">Couleur</th>
-                    <th className="px-4 py-3 text-right">Statut / Résultat</th>
+                    <th>Journée</th>
+                    <th>Date &amp; Heure</th>
+                    <th>Adversaire</th>
+                    <th>Couleur</th>
+                    <th className="text-right">Statut / Résultat</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line/80">
+                <tbody>
                   {mySchedule.map(({ round, match }) => {
                     if (!match) {
                       return (
