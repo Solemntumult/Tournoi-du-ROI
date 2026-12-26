@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LEAGUE_MAX_PLAYERS,
   LEAGUE_MIN_PLAYERS,
   WEEKDAY_OPTIONS,
   formatLeagueClock,
+  getMaxPlayersForRounds,
   planLeagueScheduleDates,
 } from "@/lib/league-schedule";
 import { LocalDateTime } from "@/components/LocalDateTime";
@@ -86,7 +86,6 @@ export function AdminLeaguesDuelsSection({
 
   // Formulaire Ligue des Challengers
   const [leagueName, setLeagueName] = useState("");
-  const [maxPlayers, setMaxPlayers] = useState(8);
   const [leagueMinutes, setLeagueMinutes] = useState(10);
   const [leagueInc, setLeagueInc] = useState(5);
   const [regClosesLocal, setRegClosesLocal] = useState(defaults.regClose);
@@ -145,7 +144,7 @@ export function AdminLeaguesDuelsSection({
     !Number.isNaN(Date.parse(startsAtLocal)) &&
     !Number.isNaN(Date.parse(endsAtLocal))
       ? planLeagueScheduleDates({
-          playerCount: maxPlayers,
+          playerCount: LEAGUE_MIN_PLAYERS,
           startsAt: new Date(startsAtLocal),
           endsAt: new Date(endsAtLocal),
           matchDays,
@@ -157,6 +156,9 @@ export function AdminLeaguesDuelsSection({
           roundWindowHours: windowHours,
         })
       : null;
+  const maxPlayersCapacity = schedulePreview
+    ? getMaxPlayersForRounds(schedulePreview.maxCapacityRounds)
+    : 0;
 
   function toggleWeekday(day: number) {
     setMatchDays((prev) =>
@@ -175,7 +177,6 @@ export function AdminLeaguesDuelsSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: leagueName,
-          maxPlayers,
           clockMinutes: leagueMinutes,
           clockIncrementSeconds: leagueInc,
           rated: leagueRated,
@@ -378,7 +379,7 @@ export function AdminLeaguesDuelsSection({
             Créer une Ligue des Challengers
           </h3>
 
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5 sm:col-span-2">
               <label
                 htmlFor="league-name"
@@ -396,27 +397,6 @@ export function AdminLeaguesDuelsSection({
                 value={leagueName}
                 onChange={(e) => setLeagueName(e.target.value)}
                 className="tdr-input"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="league-max-players"
-                className="block text-sm font-medium text-ink"
-              >
-                Max joueurs ({LEAGUE_MIN_PLAYERS}–{LEAGUE_MAX_PLAYERS})
-              </label>
-              <input
-                id="league-max-players"
-                type="number"
-                min={LEAGUE_MIN_PLAYERS}
-                max={LEAGUE_MAX_PLAYERS}
-                required
-                value={maxPlayers}
-                onChange={(e) =>
-                  setMaxPlayers(Number.parseInt(e.target.value, 10) || 4)
-                }
-                className="tdr-input tabular-nums"
               />
             </div>
 
@@ -622,15 +602,15 @@ export function AdminLeaguesDuelsSection({
             <div className="rounded-lg border border-line bg-surface px-4 py-3 text-xs space-y-1">
               {schedulePreview.valid ? (
                 <p className="text-ink">
-                  Aperçu pour {maxPlayers} joueurs :{" "}
-                  <strong>{schedulePreview.totalRounds} journées</strong>{" "}
-                  aller-retour réparties sur{" "}
-                  <strong>{schedulePreview.availableDaysCount}</strong> jours
-                  disponibles
-                  {schedulePreview.doubleHeaderDaysCount > 0
-                    ? ` (dont ${schedulePreview.doubleHeaderDaysCount} soirée(s) à 2 matchs)`
-                    : ""}
-                  .
+                  Inscriptions ouvertes jusqu&apos;à la clôture (nombre de
+                  joueurs libre, pair ou impair). Sur cette période :{" "}
+                  <strong>{schedulePreview.availableDaysCount}</strong> jour(s)
+                  disponible(s), capacité jusqu&apos;à{" "}
+                  <strong>
+                    {schedulePreview.maxCapacityRounds} journées
+                  </strong>{" "}
+                  aller-retour (soit jusqu&apos;à{" "}
+                  <strong>{maxPlayersCapacity} joueurs</strong> sans prolonger).
                 </p>
               ) : (
                 <p className="text-loss">{schedulePreview.reason}</p>
@@ -680,8 +660,8 @@ export function AdminLeaguesDuelsSection({
                       {league.name}
                     </Link>
                     <p className="text-xs text-ink-secondary tabular-nums">
-                      {league.registeredCount} / {league.maxPlayers} joueurs ·{" "}
-                      Cadence{" "}
+                      {league.registeredCount} inscrit
+                      {league.registeredCount > 1 ? "s" : ""} · Cadence{" "}
                       {formatLeagueClock(
                         league.clockLimitSeconds,
                         league.clockIncrementSeconds

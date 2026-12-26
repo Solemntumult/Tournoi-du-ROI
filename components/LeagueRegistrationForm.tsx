@@ -86,8 +86,8 @@ export function LeagueRegistrationForm({
         </p>
         {registered.autoStarted ? (
           <p className="text-sm text-ink-secondary">
-            La ligue est complète et les {registered.totalRounds} journées
-            aller-retour ont été planifiées.
+            Les {registered.totalRounds} journées aller-retour ont été
+            planifiées.
           </p>
         ) : null}
         <div className="flex flex-wrap gap-3 pt-2 text-sm">

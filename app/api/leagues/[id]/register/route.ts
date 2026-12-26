@@ -8,7 +8,6 @@ import {
   LichessRateLimitError,
   fetchLichessUser,
 } from "@/lib/lichess";
-import { isLeaguePaused, launchChallengerLeague } from "@/lib/league-sync";
 import { checkAndRecordRegistrationRateLimit } from "@/lib/rate-limit";
 import { getCurrentReigningKing } from "@/lib/throne";
 import { registerPlayerSchema } from "@/lib/tournament-rules";
@@ -96,13 +95,6 @@ export async function POST(
     .from(challengerPlayers)
     .where(eq(challengerPlayers.leagueId, leagueId))
     .orderBy(asc(challengerPlayers.createdAt));
-
-  if (registered.length >= league.maxPlayers) {
-    return NextResponse.json(
-      { error: "Cette ligue a atteint son nombre maximum de joueurs." },
-      { status: 409 }
-    );
-  }
 
   const normalizedInput = parsed.data.lichessUsername.toLowerCase();
   const reigningKing = await getCurrentReigningKing();
@@ -224,38 +216,12 @@ export async function POST(
       createdAt: challengerPlayers.createdAt,
     });
 
-  let autoStarted = false;
-  let totalRounds = 0;
-  let launchError: string | null = null;
-
-  const totalAfterInsert = await db
-    .select({ id: challengerPlayers.id })
-    .from(challengerPlayers)
-    .where(eq(challengerPlayers.leagueId, leagueId));
-
-  if (
-    totalAfterInsert.length >= league.maxPlayers &&
-    league.startsAt.getTime() <= Date.now() &&
-    !(await isLeaguePaused(leagueId))
-  ) {
-    try {
-      const res = await launchChallengerLeague(leagueId);
-      autoStarted = res.launched;
-      totalRounds = res.totalRounds;
-    } catch (err) {
-      launchError =
-        err instanceof Error
-          ? err.message
-          : "Le lancement automatique reprendra au prochain rafraîchissement.";
-    }
-  }
-
   return NextResponse.json(
     {
       player: created,
-      autoStarted,
-      totalRounds,
-      launchError,
+      autoStarted: false,
+      totalRounds: 0,
+      launchError: null,
     },
     { status: 201 }
   );

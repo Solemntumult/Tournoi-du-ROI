@@ -49,6 +49,21 @@ export function getDoubleRoundRobinTotalRounds(playerCount: number): number {
 }
 
 /**
+ * Calcule le nombre maximum de joueurs pouvant tenir dans `maxCapacityRounds`
+ * journées aller-retour sur la période choisie.
+ */
+export function getMaxPlayersForRounds(maxCapacityRounds: number): number {
+  if (maxCapacityRounds < 2) return 0;
+  const upperBound = Math.floor(maxCapacityRounds / 2) + 1;
+  for (let count = upperBound; count >= 2; count -= 1) {
+    if (getDoubleRoundRobinTotalRounds(count) <= maxCapacityRounds) {
+      return count;
+    }
+  }
+  return 0;
+}
+
+/**
  * Génère un calendrier aller-retour complet (type Ligue 1 / Premier League) :
  * - Phase Aller : chaque joueur affronte tous les autres une fois
  * - Phase Retour : mêmes affiches avec couleurs Blancs / Noirs inversées.
@@ -476,9 +491,9 @@ export const createLeagueSchema = z
     maxPlayers: z.coerce
       .number()
       .int("Le nombre maximum de joueurs doit être un entier.")
-      .min(LEAGUE_MIN_PLAYERS, `Il faut au minimum ${LEAGUE_MIN_PLAYERS} joueurs.`)
-      .max(LEAGUE_MAX_PLAYERS, `Maximum ${LEAGUE_MAX_PLAYERS} joueurs pour tenir dans un mois.`)
-      .default(10),
+      .min(0, "Le nombre maximum de joueurs ne peut pas être négatif.")
+      .optional()
+      .default(0),
     clockMinutes: z.coerce
       .number()
       .int("La cadence en minutes doit être un entier.")
@@ -554,8 +569,9 @@ export const createLeagueSchema = z
       });
     }
 
+    // Valide que la période offre au moins la capacité minimale (LEAGUE_MIN_PLAYERS).
     const preview = planLeagueScheduleDates({
-      playerCount: data.maxPlayers,
+      playerCount: LEAGUE_MIN_PLAYERS,
       startsAt: new Date(start),
       endsAt: new Date(end),
       matchDays: data.matchDays,

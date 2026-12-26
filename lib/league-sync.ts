@@ -877,11 +877,11 @@ export async function syncLeague(
 
       const closeReached = league.registrationClosesAt.getTime() <= Date.now();
       const startReached = league.startsAt.getTime() <= Date.now();
-      const fullReached = registered.length >= league.maxPlayers;
 
       if (
         registered.length >= LEAGUE_MIN_PLAYERS &&
-        ((closeReached && startReached) || (fullReached && startReached))
+        closeReached &&
+        startReached
       ) {
         try {
           const launchRes = await launchChallengerLeague(leagueId);

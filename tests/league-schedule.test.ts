@@ -4,6 +4,7 @@ import {
   createLeagueSchema,
   generateDoubleRoundRobinSchedule,
   getDoubleRoundRobinTotalRounds,
+  getMaxPlayersForRounds,
   hasLeagueFirstPlaceTie,
   isLeagueRoundComplete,
   planLeagueScheduleDates,
@@ -142,10 +143,9 @@ describe("Ligue des Challengers — calendrier aller-retour", () => {
     expect(hasLeagueFirstPlaceTie(standings)).toBe(true);
   });
 
-  it("valide le schéma Zod de création d'une ligue", () => {
+  it("valide le schéma Zod de création d'une ligue sans nombre fixe de joueurs", () => {
     const valid = createLeagueSchema.safeParse({
       name: "Ligue Janvier 2027",
-      maxPlayers: 8,
       clockMinutes: 10,
       clockIncrementSeconds: 5,
       rated: false,
@@ -161,10 +161,12 @@ describe("Ligue des Challengers — calendrier aller-retour", () => {
       roundWindowHours: 24,
     });
     expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.maxPlayers).toBe(0);
+    }
 
     const tooLong = createLeagueSchema.safeParse({
       name: "Ligue Trop Longue",
-      maxPlayers: 8,
       clockMinutes: 10,
       clockIncrementSeconds: 5,
       registrationClosesAt: "2027-01-01T18:00:00.000Z",
@@ -173,6 +175,20 @@ describe("Ligue des Challengers — calendrier aller-retour", () => {
       matchDays: [3, 5, 0],
     });
     expect(tooLong.success).toBe(false);
+  });
+
+  it("calcule la capacité maximale de joueurs et gère 7 inscrits en aller-retour", () => {
+    expect(getMaxPlayersForRounds(0)).toBe(0);
+    expect(getMaxPlayersForRounds(6)).toBe(4);
+    expect(getMaxPlayersForRounds(10)).toBe(6);
+    expect(getMaxPlayersForRounds(12)).toBe(6); // 7 joueurs nécessitent 14 journées
+    expect(getMaxPlayersForRounds(14)).toBe(8); // 8 joueurs nécessitent aussi 14 journées
+    expect(getMaxPlayersForRounds(26)).toBe(14);
+
+    const seven = makePlayers(7);
+    const schedule = generateDoubleRoundRobinSchedule(seven);
+    expect(schedule.totalRounds).toBe(14);
+    expect(schedule.rounds.every((r) => r.pairings.length === 3 && r.bye !== null)).toBe(true);
   });
 
   it("ne considère pas une journée terminée tant qu'un match est expiré", () => {

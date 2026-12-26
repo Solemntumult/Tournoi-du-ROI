@@ -3,7 +3,9 @@ import { getDb } from "@/db";
 import { challengerLeagues } from "@/db/schema";
 import { isAdminAuthenticated } from "@/lib/auth";
 import {
+  LEAGUE_MIN_PLAYERS,
   createLeagueSchema,
+  getMaxPlayersForRounds,
   planLeagueScheduleDates,
 } from "@/lib/league-schedule";
 import { getCurrentReigningKing } from "@/lib/throne";
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
   const uniqueDays = Array.from(new Set(data.matchDays));
 
   const plan = planLeagueScheduleDates({
-    playerCount: data.maxPlayers,
+    playerCount: LEAGUE_MIN_PLAYERS,
     startsAt: new Date(data.startsAt),
     endsAt: new Date(data.endsAt),
     matchDays: uniqueDays,
@@ -74,7 +76,7 @@ export async function POST(request: Request) {
     .values({
       name: data.name,
       status: "inscriptions",
-      maxPlayers: data.maxPlayers,
+      maxPlayers: 0, // Inscriptions ouvertes jusqu'à la date limite (pas de plafond fixe)
       clockLimitSeconds: data.clockMinutes * 60,
       clockIncrementSeconds: data.clockIncrementSeconds,
       rated: data.rated,
@@ -96,7 +98,8 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       league: created,
-      plannedRoundsForMax: plan.totalRounds,
+      maxCapacityRounds: plan.maxCapacityRounds,
+      suggestedMaxPlayers: getMaxPlayersForRounds(plan.maxCapacityRounds),
       doubleHeaderDaysCount: plan.doubleHeaderDaysCount,
     },
     { status: 201 }

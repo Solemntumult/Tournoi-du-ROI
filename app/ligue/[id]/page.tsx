@@ -94,9 +94,7 @@ export default async function LeagueDetailPage({
   ).length;
   const isOpen = league.status === "inscriptions";
   const canRegister =
-    isOpen &&
-    players.length < league.maxPlayers &&
-    league.registrationClosesAt.getTime() > nowMs;
+    isOpen && league.registrationClosesAt.getTime() > nowMs;
 
   const champion =
     league.status === "terminee" && league.championPlayerId
@@ -143,7 +141,7 @@ export default async function LeagueDetailPage({
               {league.name}
             </h1>
             <p className="text-sm text-ink-secondary tabular-nums">
-              {players.length} / {league.maxPlayers} joueurs · Cadence{" "}
+              {players.length} joueur{players.length > 1 ? "s" : ""} · Cadence{" "}
               {formatLeagueClock(
                 league.clockLimitSeconds,
                 league.clockIncrementSeconds
@@ -236,9 +234,6 @@ export default async function LeagueDetailPage({
           </p>
           <p className="mt-1 text-xl font-semibold text-ink tabular-nums">
             {players.length}
-            <span className="text-sm font-normal text-ink-muted">
-              /{league.maxPlayers}
-            </span>
           </p>
         </div>
         <div className="tdr-card px-4 py-3.5">

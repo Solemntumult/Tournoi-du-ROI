@@ -41,7 +41,6 @@ async function loadRegistrationContext(id: string) {
     isOpen:
       league.status === "inscriptions" &&
       league.registrationClosesAt.getTime() > nowMs,
-    isFull: registeredCount >= league.maxPlayers,
     reigningKingUsername:
       reigningKing?.lichessUsernameDisplay ??
       league.reigningKingUsername ??
@@ -64,7 +63,7 @@ export default async function LeagueRegistrationPage({
     notFound();
   }
 
-  const { league, registeredCount, isOpen, isFull, reigningKingUsername } = ctx;
+  const { league, registeredCount, isOpen, reigningKingUsername } = ctx;
 
   return (
     <div className="mx-auto max-w-lg space-y-6 animate-reveal">
@@ -82,18 +81,14 @@ export default async function LeagueRegistrationPage({
           {league.name}
         </h1>
         <p className="text-sm text-ink-secondary tabular-nums">
-          {registeredCount} / {league.maxPlayers} inscrits · Clôture :{" "}
+          {registeredCount} inscrit{registeredCount > 1 ? "s" : ""} · Clôture :{" "}
           <LocalDateTime iso={league.registrationClosesAt.toISOString()} />
         </p>
       </div>
 
-      {!isOpen || isFull ? (
+      {!isOpen ? (
         <section className="tdr-card p-6 space-y-4 text-sm text-ink-secondary">
-          <p>
-            {isFull
-              ? "La ligue a atteint sa capacité maximale."
-              : "Les inscriptions pour cette ligue sont fermées."}
-          </p>
+          <p>Les inscriptions pour cette ligue sont fermées.</p>
           <Link
             href={`/ligue/${league.id}`}
             className="tdr-btn-primary w-fit px-4 py-2 text-sm"

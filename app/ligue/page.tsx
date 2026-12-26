@@ -125,7 +125,7 @@ export default async function ChallengerLeaguesPage() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-secondary">
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <UsersIcon className="h-3.5 w-3.5 text-ink-muted" />
-                      {registeredCount} / {league.maxPlayers} joueurs
+                      {registeredCount} inscrit{registeredCount > 1 ? "s" : ""}
                     </span>
                     <span className="tabular-nums">
                       Cadence{" "}
