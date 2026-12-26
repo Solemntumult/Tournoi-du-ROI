@@ -107,18 +107,14 @@ export default async function TournamentMatchesPage({
       />
 
       {/* En-tête */}
-      <section className="flex flex-col gap-5 border-b border-line pb-6 lg:flex-row lg:items-end lg:justify-between animate-reveal">
+      <section className="flex flex-col gap-5 border-b-2 border-line pb-6 lg:flex-row lg:items-end lg:justify-between animate-reveal">
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-3">
             <TournamentStatusBadge status={tournament.status} paused={isPaused} />
           </div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
             Matchs — {tournament.name}
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Liens officiels Lichess, statuts et résultats synchronisés
-            automatiquement.
-          </p>
         </div>
 
         <nav
@@ -128,25 +124,25 @@ export default async function TournamentMatchesPage({
           {tournament.status === "termine" ? (
             <Link
               href={`/t/${tournament.id}`}
-              className="tdr-btn-secondary border-gold-border bg-gold-soft px-3.5 py-2 text-gold hover:bg-gold/20"
+              className="tdr-btn-secondary border-gold-border bg-gold-soft text-gold hover:bg-gold/20"
             >
               <CrownIcon className="h-4 w-4" />
               <span>Le Roi du Mois</span>
             </Link>
           ) : null}
 
-          <div className="inline-flex rounded-lg border border-line bg-surface p-1">
+          <div className="inline-flex rounded-[10px] border border-line-strong bg-surface p-1">
             <Link
               href={
                 tournament.status === "termine"
                   ? `/t/${tournament.id}?details=1`
                   : `/t/${tournament.id}`
               }
-              className="rounded-md px-3 py-1.5 text-ink-secondary hover:text-ink transition-colors"
+              className="rounded-[7px] px-3.5 py-1.5 font-medium text-ink-secondary hover:text-ink transition-colors"
             >
               Vue d&apos;ensemble
             </Link>
-            <span className="rounded-md bg-card px-3 py-1.5 font-medium text-gold border border-gold-border/60">
+            <span className="rounded-[7px] bg-card px-3.5 py-1.5 font-semibold text-gold border border-gold-border/60">
               Matchs
             </span>
           </div>
@@ -154,23 +150,19 @@ export default async function TournamentMatchesPage({
       </section>
 
       {isPaused && tournament.status !== "termine" ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
-          <strong className="text-gold">Tournoi en pause</strong> — les
-          nouveaux défis sont temporairement suspendus. Les parties déjà en
-          cours peuvent se terminer normalement ; les liens à jouer redeviendront
-          actifs à la reprise.
+        <p className="tdr-note animate-reveal">
+          <strong className="text-gold">Tournoi en pause</strong> — nouveaux
+          défis suspendus jusqu&apos;à la reprise.
         </p>
       ) : null}
 
       <ForfeitNotifier
         tournamentId={tournament.id}
         forfeitedGames={overview.forfeitedGames}
-        hasWaitingGames={hasWaitingGames}
-        showWaitingTip={syncEnabled && !isPaused}
       />
 
       {!isPaused && overview.tempo ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink animate-reveal">
+        <p className="tdr-note animate-reveal">
           <strong className="text-gold">Temps de repos</strong> —{" "}
           <TempoCountdown
             tournamentId={tournament.id}
@@ -184,15 +176,9 @@ export default async function TournamentMatchesPage({
       {/* Séries de phase finale */}
       {knockoutMatches.length > 0 ? (
         <section className="space-y-5 animate-reveal-delay-1">
-          <div className="space-y-1">
-            <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-              Phase finale
-            </h2>
-            <p className="text-xs text-ink-muted">
-              Séries de 3 parties (1 / 0,5 / 0) avec Armageddon en cas
-              d&apos;égalité.
-            </p>
-          </div>
+          <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+            Phase finale
+          </h2>
 
           <div className="grid gap-4 md:grid-cols-2">
             {knockoutMatches.map((match) => {
@@ -370,27 +356,18 @@ export default async function TournamentMatchesPage({
               totalCount > 0
                 ? Math.round((finishedCount / totalCount) * 100)
                 : 0;
-            const isLastRound = roundNum >= overview.maxGroupRound;
             const isCurrent =
               tournament.status === "poules" &&
               roundNum === tournament.currentGroupRound;
 
             return (
               <div key={roundNum} className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-                  <div className="space-y-0.5">
-                    <h2 className="font-display text-2xl font-semibold text-ink">
-                      Phase des poules — Match n°{roundNum}
-                    </h2>
-                    {groups.length > 1 ? (
-                      <p className="text-xs text-ink-muted">
-                        Tous les matchs n°{roundNum} ({groups.length} poules)
-                        sont lancés en même temps.
-                      </p>
-                    ) : null}
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line pb-2.5">
+                  <h2 className="font-display text-2xl font-semibold text-ink">
+                    Phase des poules — Match n°{roundNum}
+                  </h2>
                   {isCurrent && !allRoundFinished ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-win-border bg-win-soft px-2.5 py-0.5 text-xs font-medium text-win tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-win-border bg-win-soft px-3 py-0.5 text-xs font-semibold text-win tabular-nums">
                       <span
                         className="h-1.5 w-1.5 rounded-full bg-win"
                         aria-hidden="true"
@@ -398,26 +375,19 @@ export default async function TournamentMatchesPage({
                       En cours · {finishedCount}/{totalCount}
                     </span>
                   ) : allRoundFinished ? (
-                    <span className="inline-flex items-center rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-secondary tabular-nums">
+                    <span className="inline-flex items-center rounded-full border border-line-strong bg-surface px-3 py-0.5 text-xs font-semibold text-ink-secondary tabular-nums">
                       Terminé · {finishedCount}/{totalCount}
                     </span>
                   ) : null}
                 </div>
 
                 {isCurrent && !allRoundFinished ? (
-                  <div className="rounded-lg border border-gold-border bg-gold-soft/50 px-4 py-3 space-y-2">
+                  <div className="tdr-note space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <p className="text-ink">
-                        <strong className="font-semibold tabular-nums">
-                          {finishedCount} / {totalCount}
-                        </strong>{" "}
-                        matchs terminés —{" "}
-                        {isLastRound
-                          ? `la phase finale démarrera dès la fin du dernier match n°${roundNum}`
-                          : `les matchs n°${roundNum + 1} démarreront dès la fin du dernier match n°${roundNum}`}
-                        {isPaused ? " (après la reprise)." : "."}
-                      </p>
-                      <span className="font-medium text-gold tabular-nums">
+                      <span className="font-medium text-ink tabular-nums">
+                        {finishedCount} / {totalCount} matchs terminés
+                      </span>
+                      <span className="font-semibold text-gold tabular-nums">
                         {remainingCount}{" "}
                         {remainingCount > 1 ? "restants" : "restant"}
                       </span>

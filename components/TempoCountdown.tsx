@@ -141,7 +141,7 @@ export function TempoCountdown({
         onClick={handleToggleSound}
         title={
           soundOn
-            ? "Alertes sonores actives à 15 s et 3 s (cliquer pour couper)"
+            ? "Alertes sonores actives à 15 s et 3 s · cliquer pour couper"
             : "Activer les alertes sonores à 15 s et 3 s"
         }
         className="inline-flex items-center gap-1 rounded-md border border-gold-border/70 bg-card/80 px-2 py-0.5 text-[11px] font-medium text-ink-secondary hover:border-gold hover:text-gold transition-colors"
@@ -149,7 +149,7 @@ export function TempoCountdown({
         {soundOn ? (
           <>
             <VolumeOnIcon className="h-3.5 w-3.5 text-gold" />
-            <span>Son activé (15s / 3s)</span>
+            <span>Son activé · 15 s / 3 s</span>
           </>
         ) : (
           <>

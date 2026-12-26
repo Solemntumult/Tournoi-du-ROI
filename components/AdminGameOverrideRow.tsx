@@ -21,9 +21,10 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [replaying, setReplaying] = useState(false);
-  const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(
-    null
-  );
+  const [message, setMessage] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
   const canReplay =
     row.currentStatus === "terminee" ||
     row.currentStatus === "annulee" ||
@@ -40,7 +41,9 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ result, reason }),
       });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
       if (!res.ok) {
         setMessage({
           kind: "err",
@@ -109,7 +112,7 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
   return (
     <form
       onSubmit={handleSave}
-      className="flex flex-col gap-3 px-4 py-3.5 text-xs sm:text-sm border-b border-line last:border-b-0"
+      className="flex flex-col gap-3 px-4 py-4 text-sm border-b border-line last:border-b-0"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -118,18 +121,20 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
             {row.whiteName} (B) vs {row.blackName} (N)
           </span>
         </div>
-        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] text-ink-secondary">
+        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs text-ink-secondary">
           {row.currentResult
             ? `Actuel : ${row.currentResult === "white" ? "Blancs" : row.currentResult === "black" ? "Noirs" : "Nulle"}`
             : `Statut : ${row.currentStatus}`}
         </span>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <select
           value={result}
-          onChange={(e) => setResult(e.target.value as "white" | "black" | "draw")}
-          className="tdr-input sm:w-auto py-1.5 px-2.5 text-xs"
+          onChange={(e) =>
+            setResult(e.target.value as "white" | "black" | "draw")
+          }
+          className="tdr-input sm:w-auto"
         >
           <option value="white">Victoire Blancs ({row.whiteName})</option>
           <option value="black">Victoire Noirs ({row.blackName})</option>
@@ -145,16 +150,16 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
           required
           minLength={5}
           maxLength={300}
-          placeholder="Motif obligatoire (ex. forfait, décision arbitrale...)"
+          placeholder="Motif obligatoire (ex. forfait, arbitrage...)"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          className="tdr-input flex-1 py-1.5 px-2.5 text-xs"
+          className="tdr-input flex-1"
         />
 
         <button
           type="submit"
           disabled={saving || replaying}
-          className="tdr-btn-primary px-3.5 py-1.5 text-xs"
+          className="tdr-btn-primary shrink-0"
         >
           {saving ? "Enregistrement..." : "Corriger"}
         </button>
@@ -164,7 +169,7 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
             type="button"
             onClick={handleReplay}
             disabled={saving || replaying}
-            className="tdr-btn-secondary px-3.5 py-1.5 text-xs"
+            className="tdr-btn-secondary shrink-0"
           >
             {replaying ? "Relance..." : "Relancer"}
           </button>
@@ -172,7 +177,13 @@ export function AdminGameOverrideRow({ row }: { row: OverrideGameRow }) {
       </div>
 
       {message ? (
-        <p className={message.kind === "ok" ? "text-xs text-win" : "text-xs text-loss"}>
+        <p
+          className={
+            message.kind === "ok"
+              ? "text-xs font-medium text-win"
+              : "text-xs font-medium text-loss"
+          }
+        >
           {message.text}
         </p>
       ) : null}

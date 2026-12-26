@@ -64,7 +64,7 @@ export default async function DuelDetailPage({
   const isFinished = duel.status === "termine";
   const scoreSummary = `${formatSeriesScore(series.scoreA)} – ${formatSeriesScore(
     series.scoreB
-  )}${series.decidedByArmageddon ? " (Armageddon)" : ""}`;
+  )}${series.decidedByArmageddon ? " · Armageddon" : ""}`;
 
   // Lorsque le duel est terminé, affiche par défaut la page de victoire/défense.
   if (isFinished && !showDetails && duel.winnerDisplayName) {
@@ -113,8 +113,8 @@ export default async function DuelDetailPage({
               {scoreSummary}
             </p>
             <p className="text-xs text-ink-secondary">
-              {duel.kingDisplayName} (Roi) vs {duel.challengerDisplayName}{" "}
-              (Challenger)
+              {duel.kingDisplayName} · Roi vs {duel.challengerDisplayName} ·{" "}
+              Challenger
             </p>
           </div>
 
@@ -162,11 +162,9 @@ export default async function DuelDetailPage({
       <ForfeitNotifier
         tournamentId={duel.id}
         forfeitedGames={forfeitedGames}
-        hasWaitingGames={hasWaitingGames}
-        showWaitingTip={syncEnabled && !isPaused}
       />
 
-      <section className="space-y-4 border-b border-line pb-6 animate-reveal">
+      <section className="space-y-3.5 border-b-2 border-line pb-6 animate-reveal">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/duels"
@@ -180,21 +178,20 @@ export default async function DuelDetailPage({
             {duel.leagueId ? (
               <Link
                 href={`/ligue/${duel.leagueId}`}
-                className="text-xs font-medium text-gold hover:underline"
+                className="text-xs font-semibold text-gold hover:underline"
               >
-                Voir la Ligue des Challengers →
+                Voir la Ligue →
               </Link>
             ) : null}
           </div>
         </div>
 
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
           {duel.title}
         </h1>
 
-        <p className="text-sm text-ink-secondary tabular-nums">
-          Série en 6 parties (alternance 3B / 3N, arrêt anticipé à 3,5 pts) +
-          Armageddon à 3–3 · Cadence{" "}
+        <p className="text-sm leading-relaxed text-ink-secondary tabular-nums">
+          6 parties · Cadence{" "}
           {formatLeagueClock(
             duel.clockLimitSeconds,
             duel.clockIncrementSeconds
@@ -259,14 +256,14 @@ export default async function DuelDetailPage({
       </section>
 
       {isPaused && !isFinished ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink">
-          <strong className="text-gold">Duel en pause</strong> — la création des
-          prochaines parties est temporairement suspendue.
+        <p className="tdr-note">
+          <strong className="text-gold">Duel en pause</strong> — prochaines
+          parties suspendues.
         </p>
       ) : null}
 
       {!isPaused && !isFinished && tempo ? (
-        <p className="rounded-lg border border-gold-border bg-gold-soft px-4 py-3 text-sm text-ink">
+        <p className="tdr-note">
           <strong className="text-gold">Temps de repos</strong> —{" "}
           <TempoCountdown
             duelId={duel.id}
@@ -318,16 +315,16 @@ export default async function DuelDetailPage({
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="font-semibold text-ink">
                         {game.isArmageddon
-                          ? "Armageddon (Nulle = victoire Noirs)"
+                          ? "Armageddon · Nulle = victoire Noirs"
                           : `Partie ${game.gameNumber} / 6`}
                       </span>
                       <GameStatusBadge status={game.status} />
                     </div>
                     <p className="text-xs text-ink-secondary">
                       Blancs : <strong className="text-ink">{whiteName}</strong>{" "}
-                      (@{whiteUser}) · Noirs :{" "}
-                      <strong className="text-ink">{blackName}</strong> (@
-                      {blackUser})
+                      · @{whiteUser} · Noirs :{" "}
+                      <strong className="text-ink">{blackName}</strong> · @
+                      {blackUser}
                     </p>
                     {!isPaused && game.status === "creee" && game.noShow ? (
                       <p className="text-[11px] font-medium text-gold tabular-nums">
@@ -350,7 +347,7 @@ export default async function DuelDetailPage({
                       {formatDuelGameResult(game.result, game.isArmageddon)}
                       {game.lichessStatus === "forfeit" ? (
                         <span className="ml-1.5 text-xs text-loss">
-                          (forfait)
+                          · Forfait
                         </span>
                       ) : null}
                     </span>

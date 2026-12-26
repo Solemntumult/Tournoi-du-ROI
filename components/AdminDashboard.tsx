@@ -455,333 +455,295 @@ export function AdminDashboard({
 
   return (
     <div className="space-y-10 animate-reveal">
-      <section className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
-            Espace organisateur
-          </p>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+      <section className="flex flex-col gap-3 border-b-2 border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1.5">
+          <p className="tdr-label text-gold">Espace organisateur</p>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink leading-[1.18] sm:text-4xl">
             Administration
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Création et pilotage des tournois Lichess.
-          </p>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="tdr-btn-secondary w-fit px-3.5 py-1.5 text-sm"
+          className="tdr-btn-secondary tdr-btn-sm w-fit"
         >
           Déconnexion
         </button>
       </section>
 
-      <section className="tdr-card p-6 space-y-5">
-        <div className="space-y-1">
-          <h2 className="font-display text-2xl font-semibold text-ink">
-            Créer un nouveau tournoi
-          </h2>
-          <p className="text-xs text-ink-secondary">
-            N doit être pair. Si G × Q n&apos;est pas une puissance de 2 (2, 4,
-            8 ou 16), le système complète avec les meilleurs repêchés
-            lorsqu&apos;il y a suffisamment de poules et de joueurs.
-          </p>
-        </div>
+      <details className="tdr-sec">
+        <summary>
+          <span>Créer un nouveau tournoi</span>
+          <span className="tdr-sec-meta on tabular-nums">
+            {playerCount} joueurs · {groupCount} poules · {clockMinutes}+
+            {clockIncrementSeconds}
+          </span>
+        </summary>
 
-        <form onSubmit={handleCreate} className="space-y-5">
-          <div className="space-y-2">
-            <label
-              htmlFor="tournament-name"
-              className="block text-sm font-medium text-ink"
-            >
-              Nom du tournoi
-            </label>
-            <input
-              id="tournament-name"
-              type="text"
-              required
-              minLength={3}
-              maxLength={80}
-              placeholder="Tournoi du Roi"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="tdr-input px-4 py-3 font-display text-2xl font-semibold sm:text-3xl"
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="player-count"
-                className="block text-sm font-medium text-ink"
-              >
-                Joueurs (N, pair)
+        <div className="tdr-sec-body">
+          <form onSubmit={handleCreate} className="space-y-5">
+            <div className="space-y-2">
+              <label htmlFor="tournament-name" className="tdr-label">
+                Nom du tournoi
               </label>
               <input
-                id="player-count"
-                type="number"
-                min={2}
-                max={128}
-                step={1}
+                id="tournament-name"
+                type="text"
                 required
-                value={playerCount}
-                onChange={(event) =>
-                  setPlayerCount(Number.parseInt(event.target.value, 10) || 0)
-                }
-                className="tdr-input tabular-nums"
+                minLength={3}
+                maxLength={80}
+                placeholder="Ex. Tournoi du Roi — Édition de printemps"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className="tdr-input"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="group-count"
-                className="block text-sm font-medium text-ink"
-              >
-                Poules (G)
-              </label>
-              <input
-                id="group-count"
-                type="number"
-                min={1}
-                max={16}
-                step={1}
-                required
-                value={groupCount}
-                onChange={(event) =>
-                  setGroupCount(Number.parseInt(event.target.value, 10) || 0)
-                }
-                className="tdr-input tabular-nums"
-              />
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <label htmlFor="player-count" className="tdr-label">
+                  Joueurs (N, pair)
+                </label>
+                <input
+                  id="player-count"
+                  type="number"
+                  min={2}
+                  max={128}
+                  step={1}
+                  required
+                  value={playerCount}
+                  onChange={(event) =>
+                    setPlayerCount(Number.parseInt(event.target.value, 10) || 0)
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="group-count" className="tdr-label">
+                  Poules (G)
+                </label>
+                <input
+                  id="group-count"
+                  type="number"
+                  min={1}
+                  max={16}
+                  step={1}
+                  required
+                  value={groupCount}
+                  onChange={(event) =>
+                    setGroupCount(Number.parseInt(event.target.value, 10) || 0)
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="qualifiers-per-group" className="tdr-label">
+                  Qualifiés / poule (Q)
+                </label>
+                <input
+                  id="qualifiers-per-group"
+                  type="number"
+                  min={1}
+                  max={8}
+                  step={1}
+                  required
+                  value={qualifiersPerGroup}
+                  onChange={(event) =>
+                    setQualifiersPerGroup(
+                      Number.parseInt(event.target.value, 10) || 0
+                    )
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="qualifiers-per-group"
-                className="block text-sm font-medium text-ink"
-              >
-                Qualifiés / poule (Q)
-              </label>
-              <input
-                id="qualifiers-per-group"
-                type="number"
-                min={1}
-                max={8}
-                step={1}
-                required
-                value={qualifiersPerGroup}
-                onChange={(event) =>
-                  setQualifiersPerGroup(
-                    Number.parseInt(event.target.value, 10) || 0
-                  )
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="space-y-2">
+                <label htmlFor="clock-minutes" className="tdr-label">
+                  Cadence (min)
+                </label>
+                <input
+                  id="clock-minutes"
+                  type="number"
+                  min={1}
+                  max={180}
+                  required
+                  value={clockMinutes}
+                  onChange={(event) =>
+                    setClockMinutes(
+                      Number.parseInt(event.target.value, 10) || 0
+                    )
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="clock-minutes"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Cadence (min)
-              </label>
-              <input
-                id="clock-minutes"
-                type="number"
-                min={1}
-                max={180}
-                required
-                value={clockMinutes}
-                onChange={(event) =>
-                  setClockMinutes(Number.parseInt(event.target.value, 10) || 0)
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
+              <div className="space-y-2">
+                <label htmlFor="clock-inc" className="tdr-label">
+                  Incrément (s)
+                </label>
+                <input
+                  id="clock-inc"
+                  type="number"
+                  min={0}
+                  max={60}
+                  required
+                  value={clockIncrementSeconds}
+                  onChange={(event) =>
+                    setClockIncrementSeconds(
+                      Number.parseInt(event.target.value, 10) || 0
+                    )
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="clock-inc"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Incrément (s)
-              </label>
-              <input
-                id="clock-inc"
-                type="number"
-                min={0}
-                max={60}
-                required
-                value={clockIncrementSeconds}
-                onChange={(event) =>
-                  setClockIncrementSeconds(
-                    Number.parseInt(event.target.value, 10) || 0
-                  )
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
+              <div className="space-y-2">
+                <label htmlFor="arma-minutes" className="tdr-label">
+                  Armageddon (min)
+                </label>
+                <input
+                  id="arma-minutes"
+                  type="number"
+                  min={1}
+                  max={30}
+                  required
+                  value={armageddonMinutes}
+                  onChange={(event) =>
+                    setArmageddonMinutes(
+                      Number.parseInt(event.target.value, 10) || 0
+                    )
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="arma-minutes"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Armageddon (min)
-              </label>
-              <input
-                id="arma-minutes"
-                type="number"
-                min={1}
-                max={30}
-                required
-                value={armageddonMinutes}
-                onChange={(event) =>
-                  setArmageddonMinutes(
-                    Number.parseInt(event.target.value, 10) || 0
-                  )
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
+              <div className="space-y-2">
+                <label htmlFor="arma-inc" className="tdr-label">
+                  Armageddon inc. (s)
+                </label>
+                <input
+                  id="arma-inc"
+                  type="number"
+                  min={0}
+                  max={30}
+                  required
+                  value={armageddonIncrementSeconds}
+                  onChange={(event) =>
+                    setArmageddonIncrementSeconds(
+                      Number.parseInt(event.target.value, 10) || 0
+                    )
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="arma-inc"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Armageddon inc. (s)
-              </label>
-              <input
-                id="arma-inc"
-                type="number"
-                min={0}
-                max={30}
-                required
-                value={armageddonIncrementSeconds}
-                onChange={(event) =>
-                  setArmageddonIncrementSeconds(
-                    Number.parseInt(event.target.value, 10) || 0
-                  )
-                }
-                className="tdr-input tabular-nums"
-              />
+              <div className="space-y-2">
+                <label htmlFor="round-window" className="tdr-label">
+                  Expiration défi (h)
+                </label>
+                <input
+                  id="round-window"
+                  type="number"
+                  min={1}
+                  max={168}
+                  required
+                  value={roundWindowHours}
+                  onChange={(event) =>
+                    setRoundWindowHours(
+                      Number.parseInt(event.target.value, 10) || 0
+                    )
+                  }
+                  className="tdr-input tabular-nums"
+                />
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="round-window"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Expiration défi (h)
+            <div className="space-y-2">
+              <label htmlFor="starts-at" className="tdr-label">
+                Date et heure de début (optionnel)
               </label>
               <input
-                id="round-window"
-                type="number"
-                min={1}
-                max={168}
-                required
-                value={roundWindowHours}
-                onChange={(event) =>
-                  setRoundWindowHours(
-                    Number.parseInt(event.target.value, 10) || 0
-                  )
-                }
-                className="tdr-input tabular-nums"
+                id="starts-at"
+                type="datetime-local"
+                value={startsAtLocal}
+                onChange={(event) => setStartsAtLocal(event.target.value)}
+                className="tdr-input max-w-xs"
               />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="starts-at"
-              className="block text-sm font-medium text-ink"
-            >
-              Date et heure de début (optionnel)
-            </label>
-            <input
-              id="starts-at"
-              type="datetime-local"
-              value={startsAtLocal}
-              onChange={(event) => setStartsAtLocal(event.target.value)}
-              className="tdr-input max-w-xs"
-            />
-            <p className="text-xs text-ink-muted">
-              Si renseignée, les inscriptions ouvrent tout de suite et le
-              tournoi démarre automatiquement à cette date une fois complet.
-              Sinon, il démarre dès la dernière inscription.
-            </p>
-          </div>
-
-          <label className="flex items-center gap-2.5 text-sm text-ink-secondary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={rated}
-              onChange={(event) => setRated(event.target.checked)}
-              className="h-4 w-4 rounded border-line-strong bg-surface accent-gold"
-            />
-            Parties classées sur Lichess (décoché par défaut : amicales)
-          </label>
-
-          <div className="rounded-lg border border-line bg-surface px-4 py-3 text-xs text-ink-secondary tabular-nums space-y-1">
-            <p className={bracketPlan?.valid ? "text-ink" : "text-loss"}>
-              Phase finale : {bracketSummary}
-            </p>
-            {groupTiming ? (
-              <p className="text-ink-secondary">
-                Poules simultanées : {groupTiming.totalRounds} séries de matchs
-                ({groupTiming.matchesPerRound} matchs lancés en même temps par
-                série
-                {groupTiming.hasByePerRound ? ", 1 repos par poule impaire" : ""}
-                ) · Durée max estimée :{" "}
-                <strong className="text-ink">
-                  {groupTiming.maxDurationLabel}
-                </strong>
-                .
+              <p className="text-xs leading-relaxed text-ink-muted">
+                Démarrage automatique à cette date une fois complet (sinon dès
+                la dernière inscription).
               </p>
-            ) : null}
-            {balanceWarning ? (
-              <p className="text-gold">{balanceWarning}</p>
-            ) : null}
-          </div>
+            </div>
 
-          {error ? (
-            <p className="rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss">
-              {error}
-            </p>
-          ) : null}
+            <label className="flex items-center gap-2.5 text-sm text-ink-secondary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rated}
+                onChange={(event) => setRated(event.target.checked)}
+                className="h-4 w-4 rounded border-line-strong bg-surface accent-gold"
+              />
+              Parties classées sur Lichess (amicales par défaut)
+            </label>
 
-          {success ? (
-            <div className="rounded-md border border-win-border bg-win-soft px-4 py-3 text-sm text-ink space-y-1">
-              <p className="font-medium text-win">{success.message}</p>
-              {success.warning ? (
-                <p className="text-xs text-gold">{success.warning}</p>
+            <div className="rounded-[12px] border-2 border-line-strong bg-surface px-4 py-3 text-sm leading-relaxed text-ink-secondary tabular-nums space-y-1">
+              <p className={bracketPlan?.valid ? "text-ink" : "text-loss"}>
+                Phase finale : {bracketSummary}
+              </p>
+              {groupTiming ? (
+                <p className="text-xs text-ink-secondary">
+                  Poules simultanées : {groupTiming.totalRounds} séries (
+                  {groupTiming.matchesPerRound} matchs / série
+                  {groupTiming.hasByePerRound ? ", 1 repos / poule impaire" : ""}
+                  ) · Durée max estimée :{" "}
+                  <strong className="text-ink">
+                    {groupTiming.maxDurationLabel}
+                  </strong>
+                  .
+                </p>
               ) : null}
-              <p className="text-xs">
-                <Link
-                  href={`/t/${success.id}`}
-                  className="font-medium text-gold underline underline-offset-4"
-                >
-                  Ouvrir la page du tournoi
-                </Link>
-              </p>
+              {balanceWarning ? (
+                <p className="text-xs text-gold">{balanceWarning}</p>
+              ) : null}
             </div>
-          ) : null}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="tdr-btn-primary px-5 py-2.5 text-sm"
-          >
-            {submitting ? "Création..." : "Créer le tournoi"}
-          </button>
-        </form>
-      </section>
+            {error ? <p className="tdr-note tdr-note-ko">{error}</p> : null}
+
+            {success ? (
+              <div className="tdr-note tdr-note-ok space-y-1">
+                <p className="font-medium text-win">{success.message}</p>
+                {success.warning ? (
+                  <p className="text-xs text-gold">{success.warning}</p>
+                ) : null}
+                <p className="text-xs">
+                  <Link
+                    href={`/t/${success.id}`}
+                    className="font-medium text-gold underline underline-offset-4"
+                  >
+                    Ouvrir la page du tournoi
+                  </Link>
+                </p>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap justify-end gap-2.5">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="tdr-btn-primary"
+              >
+                {submitting ? "Création..." : "Créer le tournoi"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </details>
 
       <section className="space-y-4">
-        <h2 className="font-display text-2xl font-semibold text-ink">
+        <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
           Tournois existants
         </h2>
 
@@ -789,8 +751,8 @@ export function AdminDashboard({
           <p
             className={
               actionMessage.kind === "ok"
-                ? "rounded-md border border-win-border bg-win-soft px-3.5 py-2.5 text-sm text-win"
-                : "rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss"
+                ? "tdr-note tdr-note-ok text-win"
+                : "tdr-note tdr-note-ko"
             }
           >
             {actionMessage.text}{" "}
@@ -886,7 +848,7 @@ export function AdminDashboard({
                             !canDraw || busyKey === `draw:${tournament.id}`
                           }
                           onClick={() => handleDraw(tournament)}
-                          className="tdr-btn-primary px-3 py-1.5 text-xs"
+                          className="tdr-btn-primary tdr-btn-sm"
                         >
                           {busyKey === `draw:${tournament.id}`
                             ? "Tirage..."
@@ -900,7 +862,7 @@ export function AdminDashboard({
                         type="button"
                         disabled={busyKey === `round:${tournament.id}`}
                         onClick={() => handleOpenRound(tournament)}
-                        className="tdr-btn-primary px-3 py-1.5 text-xs"
+                        className="tdr-btn-primary tdr-btn-sm"
                       >
                         {busyKey === `round:${tournament.id}`
                           ? "Création défis..."
@@ -913,7 +875,7 @@ export function AdminDashboard({
                         type="button"
                         disabled={busyKey === `ko:${tournament.id}`}
                         onClick={() => handleStartKnockout(tournament)}
-                        className="tdr-btn-primary px-3 py-1.5 text-xs"
+                        className="tdr-btn-primary tdr-btn-sm"
                       >
                         {busyKey === `ko:${tournament.id}`
                           ? "Lancement..."
@@ -928,8 +890,8 @@ export function AdminDashboard({
                         onClick={() => handleTogglePause(tournament)}
                         className={
                           tournament.isPaused
-                            ? "tdr-btn-primary px-3 py-1.5 text-xs"
-                            : "inline-flex items-center justify-center rounded-md border border-gold-border bg-gold-soft px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/20 disabled:opacity-50 transition-colors"
+                            ? "tdr-btn-primary tdr-btn-sm"
+                            : "tdr-btn-secondary tdr-btn-sm border-gold-border bg-gold-soft text-gold hover:bg-gold/20"
                         }
                       >
                         {busyKey === `pause:${tournament.id}`
@@ -947,7 +909,7 @@ export function AdminDashboard({
                         type="button"
                         disabled={busyKey === `sync:${tournament.id}`}
                         onClick={() => handleSync(tournament)}
-                        className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                        className="tdr-btn-secondary tdr-btn-sm"
                       >
                         {busyKey === `sync:${tournament.id}`
                           ? "Synchro..."
@@ -957,7 +919,7 @@ export function AdminDashboard({
 
                     <Link
                       href={`/admin/tournois/${tournament.id}`}
-                      className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                      className="tdr-btn-secondary tdr-btn-sm"
                     >
                       Audit / Corriger
                     </Link>
@@ -966,7 +928,7 @@ export function AdminDashboard({
                       type="button"
                       disabled={busyKey === `delete:${tournament.id}`}
                       onClick={() => handleDelete(tournament)}
-                      className="inline-flex items-center justify-center rounded-md border border-loss-border bg-surface px-3 py-1.5 text-xs font-medium text-loss hover:bg-loss-soft disabled:opacity-50 transition-colors"
+                      className="tdr-btn-danger tdr-btn-sm"
                     >
                       {busyKey === `delete:${tournament.id}`
                         ? "Suppression..."

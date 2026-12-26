@@ -32,25 +32,16 @@ export default async function DuelsListPage() {
 
   return (
     <div className="space-y-10">
-      <section className="space-y-4 border-b border-line pb-7 animate-reveal">
-        <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
-          <CrownIcon className="h-4 w-4" />
-          <span>Grande Finale · 6 parties + Armageddon</span>
-        </p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+      <section className="text-center border-b border-line pb-5 animate-reveal">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-ink leading-[1.22] sm:text-4xl">
           Duels pour le Trône
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-ink-secondary sm:text-base">
-          Le vainqueur de la Ligue des Challengers affronte le Roi en titre en
-          6 parties (arrêt anticipé à 3,5 pts) suivies d&apos;un Armageddon en
-          cas d&apos;égalité 3 – 3.
-        </p>
       </section>
 
       {reigningKing ? (
         <section className="tdr-card border-gold-border/70 bg-gradient-to-r from-card via-card to-gold-soft/35 p-5 sm:p-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between animate-reveal">
           <div className="flex items-center gap-3.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold-border bg-gold-soft text-gold">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold">
               <CrownIcon className="h-5 w-5" />
             </span>
             <div>
@@ -60,9 +51,11 @@ export default async function DuelsListPage() {
               <p className="font-display text-2xl font-semibold text-ink">
                 {reigningKing.displayName}{" "}
                 <span className="font-sans text-sm font-normal text-ink-muted">
-                  (@{reigningKing.lichessUsernameDisplay})
+                  · @{reigningKing.lichessUsernameDisplay}
                   {reigningKing.defensesCount > 0
-                    ? ` · ${reigningKing.defensesCount} défense(s)`
+                    ? ` · ${reigningKing.defensesCount} défense${
+                        reigningKing.defensesCount > 1 ? "s" : ""
+                      }`
                     : ""}
                 </span>
               </p>
@@ -81,7 +74,7 @@ export default async function DuelsListPage() {
         </div>
       ) : duels.length === 0 ? (
         <div className="tdr-card p-10 text-center space-y-3">
-          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-ink-muted">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface text-ink-muted">
             <CrownIcon className="h-5 w-5" />
           </span>
           <p className="text-sm font-medium text-ink">
@@ -89,7 +82,7 @@ export default async function DuelsListPage() {
           </p>
           <p className="text-xs text-ink-secondary">
             Un duel est généré automatiquement à la fin de chaque Ligue des
-            Challengers (ou manuellement depuis l&apos;administration).
+            Challengers ou manuellement depuis l&apos;administration.
           </p>
         </div>
       ) : (

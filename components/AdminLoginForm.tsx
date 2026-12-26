@@ -41,21 +41,18 @@ export function AdminLoginForm({ configured }: { configured: boolean }) {
 
   return (
     <div className="mx-auto max-w-md space-y-6 animate-reveal">
-      <section className="space-y-2 border-b border-line pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
-          Espace organisateur
-        </p>
+      <section className="space-y-2 border-b-2 border-line pb-5">
+        <p className="tdr-label text-gold">Espace organisateur</p>
         <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
           Administration
         </h1>
-        <p className="text-sm text-ink-secondary">
-          Connectez-vous avec le mot de passe organisateur pour gérer les
-          tournois.
+        <p className="tdr-desc">
+          Connectez-vous pour piloter les compétitions.
         </p>
       </section>
 
       {!configured ? (
-        <section className="tdr-card p-5 text-sm text-ink-secondary leading-relaxed">
+        <section className="tdr-card p-5 text-sm leading-relaxed text-ink-secondary">
           L&apos;authentification administrateur n&apos;est pas encore
           configurée. Renseignez{" "}
           <code className="rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-ink">
@@ -68,12 +65,9 @@ export function AdminLoginForm({ configured }: { configured: boolean }) {
           dans l&apos;environnement serveur.
         </section>
       ) : (
-        <form onSubmit={handleSubmit} className="tdr-card p-6 space-y-4">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="admin-password"
-              className="block text-sm font-medium text-ink"
-            >
+        <form onSubmit={handleSubmit} className="tdr-card p-6 space-y-5">
+          <div className="space-y-2">
+            <label htmlFor="admin-password" className="tdr-label">
               Mot de passe organisateur
             </label>
             <input
@@ -88,16 +82,12 @@ export function AdminLoginForm({ configured }: { configured: boolean }) {
             />
           </div>
 
-          {error ? (
-            <p className="rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss">
-              {error}
-            </p>
-          ) : null}
+          {error ? <p className="tdr-note tdr-note-ko">{error}</p> : null}
 
           <button
             type="submit"
             disabled={submitting}
-            className="tdr-btn-primary w-full px-4 py-2.5 text-sm"
+            className="tdr-btn-primary w-full"
           >
             {submitting ? "Connexion..." : "Se connecter"}
           </button>

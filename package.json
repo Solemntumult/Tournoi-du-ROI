@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
+    "chess.js": "^1.4.0",
     "drizzle-orm": "^0.45.1",
     "next": "^16.1.6",
     "react": "^19.2.3",

@@ -32,18 +32,10 @@ export default async function RoiDuMoisPage() {
   return (
     <div className="space-y-12">
       {/* En-tête */}
-      <section className="space-y-3 border-b border-line pb-7 animate-reveal">
-        <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
-          <CrownIcon className="h-4 w-4" />
-          <span>Palmarès officiel</span>
-        </p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+      <section className="text-center border-b border-line pb-5 animate-reveal">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-ink leading-[1.22] sm:text-4xl">
           Le Roi du Mois
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-ink-secondary sm:text-base">
-          Honneur aux détenteurs de la couronne du Club d&apos;échecs d&apos;Epac
-          — vainqueurs du Tournoi du Roi et des Duels pour le Trône.
-        </p>
       </section>
 
       {!configured ? (
@@ -69,7 +61,7 @@ export default async function RoiDuMoisPage() {
             </p>
           </div>
           <div className="pt-2 flex flex-wrap justify-center gap-3">
-            <Link href="/" className="tdr-btn-secondary px-4 py-2 text-sm">
+            <Link href="/tournois" className="tdr-btn-secondary px-4 py-2 text-sm">
               <span>Voir les tournois</span>
               <ArrowRightIcon className="h-4 w-4" />
             </Link>
@@ -81,7 +73,7 @@ export default async function RoiDuMoisPage() {
       ) : (
         <>
           {/* Roi actuel sur le trône */}
-          <section className="relative overflow-hidden rounded-2xl border border-gold-border bg-gradient-to-br from-card via-card to-gold-soft/45 chess-grid-subtle p-7 sm:p-10 lg:p-12 animate-reveal-delay-1">
+          <section className="relative overflow-hidden rounded-[16px] border border-gold-border/70 bg-gradient-to-br from-card via-card to-gold-soft/45 chess-grid-subtle p-7 sm:p-10 lg:p-12 shadow-[0_10px_30px_rgba(154,111,29,0.08)] animate-reveal-delay-1">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-gold/10 blur-3xl"

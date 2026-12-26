@@ -10,10 +10,12 @@ import {
   tournaments,
 } from "@/db/schema";
 import { isAdminAuthConfigured, isAdminAuthenticated } from "@/lib/auth";
+import { loadAdminClubSettings } from "@/lib/club-auth";
 import { getPausedDuelIds } from "@/lib/duel-sync";
 import { getPausedLeagueIds } from "@/lib/league-sync";
 import { getPausedTournamentIds } from "@/lib/sync";
 import { getCurrentReigningKing } from "@/lib/throne";
+import { AdminClubSection } from "@/components/AdminClubSection";
 import {
   AdminDashboard,
   type AdminTournamentSummary,
@@ -44,6 +46,8 @@ export default async function AdminPage() {
   let duelItems: AdminDuelSummary[] = [];
   let reigningKing: { displayName: string; lichessUsernameDisplay: string } | null =
     null;
+
+  const clubSettings = await loadAdminClubSettings();
 
   const db = getDb();
   if (db) {
@@ -218,6 +222,7 @@ export default async function AdminPage() {
         duels={duelItems}
         reigningKing={reigningKing}
       />
+      <AdminClubSection settings={clubSettings} />
     </div>
   );
 }

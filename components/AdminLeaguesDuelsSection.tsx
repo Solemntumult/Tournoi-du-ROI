@@ -357,282 +357,265 @@ export function AdminLeaguesDuelsSection({
   }
 
   return (
-    <div className="space-y-10 border-t border-line pt-10">
+    <div className="space-y-10 border-t-2 border-line pt-10">
       {/* === SECTION 1 : LIGUE DES CHALLENGERS === */}
-      <section className="space-y-6">
+      <section className="space-y-5">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
-            Championnat mensuel
-          </p>
-          <h2 className="font-display text-3xl font-semibold text-ink">
+          <p className="tdr-label text-gold">Championnat mensuel</p>
+          <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
             Ligue des Challengers
           </h2>
-          <p className="text-xs text-ink-secondary">
-            Format aller-retour (3 / 1 / 0) planifié sur le mois avec ouverture
-            des défis le matin du jour J et forfait auto après le délai de
-            grâce. Le Roi en titre est exclu automatiquement.
-          </p>
         </div>
 
-        <form onSubmit={handleCreateLeague} className="tdr-card p-6 space-y-5">
-          <h3 className="font-display text-2xl font-semibold text-ink">
-            Créer une Ligue des Challengers
-          </h3>
+        <details className="tdr-sec">
+          <summary>
+            <span>Créer une Ligue des Challengers</span>
+            <span className="tdr-sec-meta on tabular-nums">
+              {leagueMinutes}+{leagueInc} ·{" "}
+              {schedulePreview?.valid
+                ? `jusqu'à ${maxPlayersCapacity} joueurs`
+                : "Planning à ajuster"}
+            </span>
+          </summary>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5 sm:col-span-2">
-              <label
-                htmlFor="league-name"
-                className="block text-sm font-medium text-ink"
-              >
-                Nom de la ligue
-              </label>
-              <input
-                id="league-name"
-                type="text"
-                required
-                minLength={3}
-                maxLength={80}
-                placeholder="Ex. Ligue des Challengers — Janvier"
-                value={leagueName}
-                onChange={(e) => setLeagueName(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
+          <div className="tdr-sec-body">
+            <form onSubmit={handleCreateLeague} className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2 sm:col-span-2">
+                  <label htmlFor="league-name" className="tdr-label">
+                    Nom de la ligue
+                  </label>
+                  <input
+                    id="league-name"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={80}
+                    placeholder="Ex. Ligue des Challengers — Janvier"
+                    value={leagueName}
+                    onChange={(e) => setLeagueName(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="league-min"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Cadence (min)
-                </label>
-                <input
-                  id="league-min"
-                  type="number"
-                  min={1}
-                  max={60}
-                  required
-                  value={leagueMinutes}
-                  onChange={(e) =>
-                    setLeagueMinutes(Number.parseInt(e.target.value, 10) || 1)
-                  }
-                  className="tdr-input tabular-nums"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
+                    <label htmlFor="league-min" className="tdr-label">
+                      Cadence (min)
+                    </label>
+                    <input
+                      id="league-min"
+                      type="number"
+                      min={1}
+                      max={60}
+                      required
+                      value={leagueMinutes}
+                      onChange={(e) =>
+                        setLeagueMinutes(
+                          Number.parseInt(e.target.value, 10) || 1
+                        )
+                      }
+                      className="tdr-input tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="league-inc" className="tdr-label">
+                      Incr. (s)
+                    </label>
+                    <input
+                      id="league-inc"
+                      type="number"
+                      min={0}
+                      max={60}
+                      required
+                      value={leagueInc}
+                      onChange={(e) =>
+                        setLeagueInc(Number.parseInt(e.target.value, 10) || 0)
+                      }
+                      className="tdr-input tabular-nums"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="league-inc"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Incr. (s)
-                </label>
-                <input
-                  id="league-inc"
-                  type="number"
-                  min={0}
-                  max={60}
-                  required
-                  value={leagueInc}
-                  onChange={(e) =>
-                    setLeagueInc(Number.parseInt(e.target.value, 10) || 0)
-                  }
-                  className="tdr-input tabular-nums"
-                />
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <label htmlFor="league-reg-close" className="tdr-label">
+                    Clôture des inscriptions
+                  </label>
+                  <input
+                    id="league-reg-close"
+                    type="datetime-local"
+                    required
+                    value={regClosesLocal}
+                    onChange={(e) => setRegClosesLocal(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="league-start" className="tdr-label">
+                    Début de la ligue
+                  </label>
+                  <input
+                    id="league-start"
+                    type="datetime-local"
+                    required
+                    value={startsAtLocal}
+                    onChange={(e) => setStartsAtLocal(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="league-end" className="tdr-label">
+                    Fin de la ligue
+                  </label>
+                  <input
+                    id="league-end"
+                    type="datetime-local"
+                    required
+                    value={endsAtLocal}
+                    onChange={(e) => setEndsAtLocal(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
               </div>
-            </div>
+
+              <div className="space-y-2">
+                <p className="tdr-label">Jours de match dans la semaine</p>
+                <div className="flex flex-wrap gap-2">
+                  {WEEKDAY_OPTIONS.map((day) => {
+                    const active = matchDays.includes(day.value);
+                    return (
+                      <button
+                        key={day.value}
+                        type="button"
+                        onClick={() => toggleWeekday(day.value)}
+                        className={`rounded-[9px] border-2 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? "border-gold-border bg-gold-soft text-gold"
+                            : "border-line-strong bg-surface text-ink-secondary hover:text-ink"
+                        }`}
+                      >
+                        {day.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-4 items-end">
+                <div className="space-y-2">
+                  <label htmlFor="league-time" className="tdr-label">
+                    Heure officielle
+                  </label>
+                  <input
+                    id="league-time"
+                    type="time"
+                    required
+                    value={matchTime}
+                    onChange={(e) => setMatchTime(e.target.value)}
+                    className="tdr-input tabular-nums"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="league-grace" className="tdr-label">
+                    Grâce forfait (min)
+                  </label>
+                  <input
+                    id="league-grace"
+                    type="number"
+                    min={5}
+                    max={60}
+                    required
+                    value={graceMinutes}
+                    onChange={(e) =>
+                      setGraceMinutes(
+                        Number.parseInt(e.target.value, 10) || 15
+                      )
+                    }
+                    className="tdr-input tabular-nums"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="league-window" className="tdr-label">
+                    Fenêtre journée (h)
+                  </label>
+                  <input
+                    id="league-window"
+                    type="number"
+                    min={4}
+                    max={72}
+                    required
+                    value={windowHours}
+                    onChange={(e) =>
+                      setWindowHours(Number.parseInt(e.target.value, 10) || 24)
+                    }
+                    className="tdr-input tabular-nums"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer pb-2.5">
+                  <input
+                    type="checkbox"
+                    checked={allowDoubleHeader}
+                    onChange={(e) => setAllowDoubleHeader(e.target.checked)}
+                    className="h-4 w-4 accent-gold"
+                  />
+                  2 journées / soir si besoin
+                </label>
+              </div>
+
+              <label className="flex items-center gap-2 text-sm text-ink-secondary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={leagueRated}
+                  onChange={(e) => setLeagueRated(e.target.checked)}
+                  className="h-4 w-4 accent-gold"
+                />
+                Parties classées sur Lichess
+              </label>
+
+              {schedulePreview ? (
+                <div className="rounded-[12px] border-2 border-line-strong bg-surface px-4 py-3 text-xs leading-relaxed">
+                  {schedulePreview.valid ? (
+                    <p className="text-ink">
+                      Inscriptions ouvertes jusqu&apos;à la clôture (nombre de
+                      joueurs libre, pair ou impair). Sur cette période :{" "}
+                      <strong>{schedulePreview.availableDaysCount}</strong>{" "}
+                      jour(s) disponible(s), capacité jusqu&apos;à{" "}
+                      <strong>
+                        {schedulePreview.maxCapacityRounds} journées
+                      </strong>{" "}
+                      aller-retour (soit jusqu&apos;à{" "}
+                      <strong>{maxPlayersCapacity} joueurs</strong> sans
+                      prolonger).
+                    </p>
+                  ) : (
+                    <p className="text-loss font-medium">
+                      {schedulePreview.reason}
+                    </p>
+                  )}
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap justify-end gap-2.5">
+                <button
+                  type="submit"
+                  disabled={creatingLeague}
+                  className="tdr-btn-primary"
+                >
+                  {creatingLeague ? "Création..." : "Créer la Ligue"}
+                </button>
+              </div>
+            </form>
           </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="league-reg-close"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Clôture des inscriptions
-              </label>
-              <input
-                id="league-reg-close"
-                type="datetime-local"
-                required
-                value={regClosesLocal}
-                onChange={(e) => setRegClosesLocal(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="league-start"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Début de la ligue
-              </label>
-              <input
-                id="league-start"
-                type="datetime-local"
-                required
-                value={startsAtLocal}
-                onChange={(e) => setStartsAtLocal(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="league-end"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Fin de la ligue
-              </label>
-              <input
-                id="league-end"
-                type="datetime-local"
-                required
-                value={endsAtLocal}
-                onChange={(e) => setEndsAtLocal(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-ink-secondary">
-              Jours de match dans la semaine
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {WEEKDAY_OPTIONS.map((day) => {
-                const active = matchDays.includes(day.value);
-                return (
-                  <button
-                    key={day.value}
-                    type="button"
-                    onClick={() => toggleWeekday(day.value)}
-                    className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? "border-gold-border bg-gold-soft text-gold"
-                        : "border-line bg-surface text-ink-secondary hover:text-ink"
-                    }`}
-                  >
-                    {day.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-4 items-end">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="league-time"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Heure officielle
-              </label>
-              <input
-                id="league-time"
-                type="time"
-                required
-                value={matchTime}
-                onChange={(e) => setMatchTime(e.target.value)}
-                className="tdr-input tabular-nums"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="league-grace"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Grâce avant forfait (min)
-              </label>
-              <input
-                id="league-grace"
-                type="number"
-                min={5}
-                max={60}
-                required
-                value={graceMinutes}
-                onChange={(e) =>
-                  setGraceMinutes(Number.parseInt(e.target.value, 10) || 15)
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="league-window"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Fenêtre de journée (h)
-              </label>
-              <input
-                id="league-window"
-                type="number"
-                min={4}
-                max={72}
-                required
-                value={windowHours}
-                onChange={(e) =>
-                  setWindowHours(Number.parseInt(e.target.value, 10) || 24)
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer pb-2">
-              <input
-                type="checkbox"
-                checked={allowDoubleHeader}
-                onChange={(e) => setAllowDoubleHeader(e.target.checked)}
-                className="h-4 w-4 accent-gold"
-              />
-              Autoriser 2 journées / soir si besoin
-            </label>
-          </div>
-
-          <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={leagueRated}
-              onChange={(e) => setLeagueRated(e.target.checked)}
-              className="h-4 w-4 accent-gold"
-            />
-            Parties classées sur Lichess
-          </label>
-
-          {schedulePreview ? (
-            <div className="rounded-lg border border-line bg-surface px-4 py-3 text-xs space-y-1">
-              {schedulePreview.valid ? (
-                <p className="text-ink">
-                  Inscriptions ouvertes jusqu&apos;à la clôture (nombre de
-                  joueurs libre, pair ou impair). Sur cette période :{" "}
-                  <strong>{schedulePreview.availableDaysCount}</strong> jour(s)
-                  disponible(s), capacité jusqu&apos;à{" "}
-                  <strong>
-                    {schedulePreview.maxCapacityRounds} journées
-                  </strong>{" "}
-                  aller-retour (soit jusqu&apos;à{" "}
-                  <strong>{maxPlayersCapacity} joueurs</strong> sans prolonger).
-                </p>
-              ) : (
-                <p className="text-loss">{schedulePreview.reason}</p>
-              )}
-            </div>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={creatingLeague}
-            className="tdr-btn-primary px-5 py-2.5 text-sm"
-          >
-            {creatingLeague ? "Création..." : "Créer la Ligue"}
-          </button>
-        </form>
+        </details>
 
         {leagueMsg ? (
           <p
             className={
               leagueMsg.kind === "ok"
-                ? "rounded-md border border-win-border bg-win-soft px-3.5 py-2.5 text-sm text-win"
-                : "rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss"
+                ? "tdr-note tdr-note-ok text-win"
+                : "tdr-note tdr-note-ko"
             }
           >
             {leagueMsg.text}
@@ -706,7 +689,7 @@ export function AdminLeaguesDuelsSection({
                               `Clôturer les inscriptions et générer le calendrier aller-retour de « ${league.name} » avec ${league.registeredCount} joueurs ?`
                             )
                           }
-                          className="tdr-btn-primary px-3 py-1.5 text-xs"
+                          className="tdr-btn-primary tdr-btn-sm"
                         >
                           Lancer calendrier
                         </button>
@@ -726,7 +709,7 @@ export function AdminLeaguesDuelsSection({
                             { paused: !league.isPaused }
                           )
                         }
-                        className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                        className="tdr-btn-secondary tdr-btn-sm"
                       >
                         {league.isPaused ? "Reprendre" : "Pause"}
                       </button>
@@ -745,7 +728,7 @@ export function AdminLeaguesDuelsSection({
                             { leagueId: league.id, force: true }
                           )
                         }
-                        className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                        className="tdr-btn-secondary tdr-btn-sm"
                       >
                         Actualiser
                       </button>
@@ -753,7 +736,7 @@ export function AdminLeaguesDuelsSection({
 
                     <Link
                       href={`/admin/ligues/${league.id}`}
-                      className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                      className="tdr-btn-secondary tdr-btn-sm"
                     >
                       Audit / Corriger
                     </Link>
@@ -769,7 +752,7 @@ export function AdminLeaguesDuelsSection({
                           `Supprimer définitivement la ligue « ${league.name} » ?`
                         )
                       }
-                      className="rounded-md border border-loss-border bg-surface px-3 py-1.5 text-xs font-medium text-loss hover:bg-loss-soft"
+                      className="tdr-btn-danger tdr-btn-sm"
                     >
                       Supprimer
                     </button>
@@ -782,240 +765,232 @@ export function AdminLeaguesDuelsSection({
       </section>
 
       {/* === SECTION 2 : DUEL POUR LE TRÔNE (ROI VS CHALLENGER) === */}
-      <section className="space-y-6">
+      <section className="space-y-5">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+          <p className="tdr-label text-gold">
             Défi du Mois · 6 parties + Armageddon
           </p>
-          <h2 className="font-display text-3xl font-semibold text-ink">
+          <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
             Duels pour le Trône
           </h2>
-          <p className="text-xs text-ink-secondary">
-            Un Duel est créé automatiquement à la fin de chaque Ligue des
-            Challengers s&apos;il y a un Roi en titre. Vous pouvez aussi en
-            créer ou ajuster un ici.
-          </p>
         </div>
 
-        <form onSubmit={handleCreateDuel} className="tdr-card p-6 space-y-5">
-          <h3 className="font-display text-2xl font-semibold text-ink">
-            Créer un Duel pour le Trône
-          </h3>
+        <details className="tdr-sec">
+          <summary>
+            <span>Créer un Duel pour le Trône</span>
+            <span className="tdr-sec-meta on tabular-nums">
+              6 parties · {duelMinutes}+{duelInc} · Armageddon {duelArmaMin}+
+              {duelArmaInc}
+            </span>
+          </summary>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="duel-title"
-                className="block text-sm font-medium text-ink"
-              >
-                Titre du duel
-              </label>
-              <input
-                id="duel-title"
-                type="text"
-                required
-                minLength={3}
-                maxLength={80}
-                value={duelTitle}
-                onChange={(e) => setDuelTitle(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
+          <div className="tdr-sec-body">
+            <form onSubmit={handleCreateDuel} className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label htmlFor="duel-title" className="tdr-label">
+                    Titre du duel
+                  </label>
+                  <input
+                    id="duel-title"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={80}
+                    value={duelTitle}
+                    onChange={(e) => setDuelTitle(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="duel-league"
-                className="block text-sm font-medium text-ink"
-              >
-                Lier à une Ligue terminée (optionnel)
-              </label>
-              <select
-                id="duel-league"
-                value={selectedLeagueId}
-                onChange={(e) => setSelectedLeagueId(e.target.value)}
-                className="tdr-input"
-              >
-                <option value="">Saisie manuelle du Challenger</option>
-                {eligibleFinishedLeagues.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name} — {l.championName} (@{l.championUsername})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="duel-king-name"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Roi en titre (nom affiché)
-              </label>
-              <input
-                id="duel-king-name"
-                type="text"
-                placeholder="Détecté automatiquement si un Roi existe"
-                value={kingName}
-                onChange={(e) => setKingName(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="duel-king-user"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Roi en titre (pseudo Lichess)
-              </label>
-              <input
-                id="duel-king-user"
-                type="text"
-                placeholder="Pseudo Lichess"
-                value={kingUsername}
-                onChange={(e) => setKingUsername(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
-          </div>
-
-          {!selectedLeagueId ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="duel-chal-name"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Challenger (nom affiché)
-                </label>
-                <input
-                  id="duel-chal-name"
-                  type="text"
-                  required={!selectedLeagueId}
-                  value={challengerName}
-                  onChange={(e) => setChallengerName(e.target.value)}
-                  className="tdr-input"
-                />
+                <div className="space-y-2">
+                  <label htmlFor="duel-league" className="tdr-label">
+                    Lier à une Ligue terminée (optionnel)
+                  </label>
+                  <select
+                    id="duel-league"
+                    value={selectedLeagueId}
+                    onChange={(e) => setSelectedLeagueId(e.target.value)}
+                    className="tdr-input"
+                  >
+                    <option value="">Saisie manuelle du Challenger</option>
+                    {eligibleFinishedLeagues.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name} — {l.championName} (@{l.championUsername})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="duel-chal-user"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Challenger (pseudo Lichess)
-                </label>
-                <input
-                  id="duel-chal-user"
-                  type="text"
-                  required={!selectedLeagueId}
-                  value={challengerUsername}
-                  onChange={(e) => setChallengerUsername(e.target.value)}
-                  className="tdr-input"
-                />
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label htmlFor="duel-king-name" className="tdr-label">
+                    Roi en titre (nom affiché)
+                  </label>
+                  <input
+                    id="duel-king-name"
+                    type="text"
+                    placeholder="Détecté automatiquement si un Roi existe"
+                    value={kingName}
+                    onChange={(e) => setKingName(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="duel-king-user" className="tdr-label">
+                    Roi en titre (pseudo Lichess)
+                  </label>
+                  <input
+                    id="duel-king-user"
+                    type="text"
+                    placeholder="Pseudo Lichess"
+                    value={kingUsername}
+                    onChange={(e) => setKingUsername(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
               </div>
-            </div>
-          ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-5">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-ink-secondary">
-                Cadence (min)
+              {!selectedLeagueId ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <label htmlFor="duel-chal-name" className="tdr-label">
+                      Challenger (nom affiché)
+                    </label>
+                    <input
+                      id="duel-chal-name"
+                      type="text"
+                      required={!selectedLeagueId}
+                      value={challengerName}
+                      onChange={(e) => setChallengerName(e.target.value)}
+                      className="tdr-input"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="duel-chal-user" className="tdr-label">
+                      Challenger (pseudo Lichess)
+                    </label>
+                    <input
+                      id="duel-chal-user"
+                      type="text"
+                      required={!selectedLeagueId}
+                      value={challengerUsername}
+                      onChange={(e) => setChallengerUsername(e.target.value)}
+                      className="tdr-input"
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="grid gap-4 sm:grid-cols-5">
+                <div className="space-y-2">
+                  <label htmlFor="duel-minutes" className="tdr-label">
+                    Cadence (min)
+                  </label>
+                  <input
+                    id="duel-minutes"
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={duelMinutes}
+                    onChange={(e) =>
+                      setDuelMinutes(Number.parseInt(e.target.value, 10) || 10)
+                    }
+                    className="tdr-input tabular-nums"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="duel-inc" className="tdr-label">
+                    Incr. (s)
+                  </label>
+                  <input
+                    id="duel-inc"
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={duelInc}
+                    onChange={(e) =>
+                      setDuelInc(Number.parseInt(e.target.value, 10) || 0)
+                    }
+                    className="tdr-input tabular-nums"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="duel-arma-min" className="tdr-label">
+                    Armageddon (min)
+                  </label>
+                  <input
+                    id="duel-arma-min"
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={duelArmaMin}
+                    onChange={(e) =>
+                      setDuelArmaMin(Number.parseInt(e.target.value, 10) || 3)
+                    }
+                    className="tdr-input tabular-nums"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="duel-arma-inc" className="tdr-label">
+                    Arma. incr. (s)
+                  </label>
+                  <input
+                    id="duel-arma-inc"
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={duelArmaInc}
+                    onChange={(e) =>
+                      setDuelArmaInc(Number.parseInt(e.target.value, 10) || 2)
+                    }
+                    className="tdr-input tabular-nums"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="duel-scheduled" className="tdr-label">
+                    Coup d&apos;envoi (opt.)
+                  </label>
+                  <input
+                    id="duel-scheduled"
+                    type="datetime-local"
+                    value={duelScheduledLocal}
+                    onChange={(e) => setDuelScheduledLocal(e.target.value)}
+                    className="tdr-input"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-sm text-ink-secondary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={startDuelNow}
+                  onChange={(e) => setStartDuelNow(e.target.checked)}
+                  className="h-4 w-4 accent-gold"
+                />
+                Lancer la Partie 1 sur Lichess immédiatement après la création
               </label>
-              <input
-                type="number"
-                min={1}
-                max={180}
-                value={duelMinutes}
-                onChange={(e) =>
-                  setDuelMinutes(Number.parseInt(e.target.value, 10) || 10)
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-ink-secondary">
-                Incr. (s)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={60}
-                value={duelInc}
-                onChange={(e) =>
-                  setDuelInc(Number.parseInt(e.target.value, 10) || 0)
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-ink-secondary">
-                Armageddon (min)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={30}
-                value={duelArmaMin}
-                onChange={(e) =>
-                  setDuelArmaMin(Number.parseInt(e.target.value, 10) || 3)
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-ink-secondary">
-                Arma. incr. (s)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={30}
-                value={duelArmaInc}
-                onChange={(e) =>
-                  setDuelArmaInc(Number.parseInt(e.target.value, 10) || 2)
-                }
-                className="tdr-input tabular-nums"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-ink-secondary">
-                Coup d&apos;envoi (opt.)
-              </label>
-              <input
-                type="datetime-local"
-                value={duelScheduledLocal}
-                onChange={(e) => setDuelScheduledLocal(e.target.value)}
-                className="tdr-input"
-              />
-            </div>
+
+              <div className="flex flex-wrap justify-end gap-2.5">
+                <button
+                  type="submit"
+                  disabled={creatingDuel}
+                  className="tdr-btn-primary"
+                >
+                  {creatingDuel ? "Création..." : "Créer le Duel pour le Trône"}
+                </button>
+              </div>
+            </form>
           </div>
-
-          <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={startDuelNow}
-              onChange={(e) => setStartDuelNow(e.target.checked)}
-              className="h-4 w-4 accent-gold"
-            />
-            Lancer la Partie 1 sur Lichess immédiatement après la création
-          </label>
-
-          <button
-            type="submit"
-            disabled={creatingDuel}
-            className="tdr-btn-primary px-5 py-2.5 text-sm"
-          >
-            {creatingDuel ? "Création..." : "Créer le Duel pour le Trône"}
-          </button>
-        </form>
+        </details>
 
         {duelMsg ? (
           <p
             className={
               duelMsg.kind === "ok"
-                ? "rounded-md border border-win-border bg-win-soft px-3.5 py-2.5 text-sm text-win"
-                : "rounded-md border border-loss-border bg-loss-soft px-3.5 py-2.5 text-sm text-loss"
+                ? "tdr-note tdr-note-ok text-win"
+                : "tdr-note tdr-note-ko"
             }
           >
             {duelMsg.text}
@@ -1068,7 +1043,7 @@ export function AdminLeaguesDuelsSection({
                           `Lancer le Duel « ${duel.title} » et créer la Partie 1 sur Lichess ?`
                         )
                       }
-                      className="tdr-btn-primary px-3 py-1.5 text-xs"
+                      className="tdr-btn-primary tdr-btn-sm"
                     >
                       Lancer Partie 1
                     </button>
@@ -1087,7 +1062,7 @@ export function AdminLeaguesDuelsSection({
                           { paused: !duel.isPaused }
                         )
                       }
-                      className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                      className="tdr-btn-secondary tdr-btn-sm"
                     >
                       {duel.isPaused ? "Reprendre" : "Pause"}
                     </button>
@@ -1106,7 +1081,7 @@ export function AdminLeaguesDuelsSection({
                           { duelId: duel.id, force: true }
                         )
                       }
-                      className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                      className="tdr-btn-secondary tdr-btn-sm"
                     >
                       Actualiser
                     </button>
@@ -1114,7 +1089,7 @@ export function AdminLeaguesDuelsSection({
 
                   <Link
                     href={`/admin/duels/${duel.id}`}
-                    className="tdr-btn-secondary px-3 py-1.5 text-xs"
+                    className="tdr-btn-secondary tdr-btn-sm"
                   >
                     Audit / Corriger
                   </Link>
@@ -1130,7 +1105,7 @@ export function AdminLeaguesDuelsSection({
                         `Supprimer définitivement le Duel « ${duel.title} » ?`
                       )
                     }
-                    className="rounded-md border border-loss-border bg-surface px-3 py-1.5 text-xs font-medium text-loss hover:bg-loss-soft"
+                    className="tdr-btn-danger tdr-btn-sm"
                   >
                     Supprimer
                   </button>
