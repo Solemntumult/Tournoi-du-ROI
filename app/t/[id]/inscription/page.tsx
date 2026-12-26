@@ -7,6 +7,7 @@ import { players, tournaments } from "@/db/schema";
 import { RegistrationForm } from "@/components/RegistrationForm";
 import { AutoSync } from "@/components/AutoSync";
 import { LocalDateTime } from "@/components/LocalDateTime";
+import { getSampleNonKingPlayer } from "@/lib/throne";
 import { isScheduledInFuture } from "@/lib/tournament-rules";
 
 export const dynamic = "force-dynamic";
@@ -38,10 +39,13 @@ export default async function RegistrationPage({
     notFound();
   }
 
-  const [countRow] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(players)
-    .where(eq(players.tournamentId, id));
+  const [[countRow], samplePlayer] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(players)
+      .where(eq(players.tournamentId, id)),
+    getSampleNonKingPlayer(),
+  ]);
 
   const registeredCount = countRow?.count ?? 0;
   const isOpen = tournament.status === "inscriptions";
@@ -127,6 +131,7 @@ export default async function RegistrationPage({
         <RegistrationForm
           tournamentId={tournament.id}
           tournamentName={tournament.name}
+          samplePlayer={samplePlayer}
         />
       )}
     </div>

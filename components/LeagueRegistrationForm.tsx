@@ -8,10 +8,15 @@ export function LeagueRegistrationForm({
   leagueId,
   leagueName,
   reigningKingUsername,
+  samplePlayer = null,
 }: {
   leagueId: string;
   leagueName: string;
   reigningKingUsername: string | null;
+  samplePlayer?: {
+    displayName: string;
+    lichessUsernameDisplay: string;
+  } | null;
 }) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState("");
@@ -134,7 +139,11 @@ export function LeagueRegistrationForm({
           required
           minLength={2}
           maxLength={50}
-          placeholder="Ex. Jean Dupont"
+          placeholder={
+            samplePlayer
+              ? `Ex. ${samplePlayer.displayName}`
+              : "Votre nom ou pseudo"
+          }
           value={displayName}
           onChange={(event) => setDisplayName(event.target.value)}
           className="tdr-input"
@@ -154,7 +163,11 @@ export function LeagueRegistrationForm({
           required
           minLength={2}
           maxLength={30}
-          placeholder="Ex. MagnusCarlsen"
+          placeholder={
+            samplePlayer
+              ? `Ex. ${samplePlayer.lichessUsernameDisplay}`
+              : "Votre identifiant Lichess"
+          }
           value={lichessUsername}
           onChange={(event) => setLichessUsername(event.target.value)}
           className="tdr-input"

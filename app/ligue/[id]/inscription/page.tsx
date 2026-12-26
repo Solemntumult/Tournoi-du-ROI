@@ -4,7 +4,10 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { challengerLeagues, challengerPlayers } from "@/db/schema";
-import { getCurrentReigningKing } from "@/lib/throne";
+import {
+  getCurrentReigningKing,
+  getSampleNonKingPlayer,
+} from "@/lib/throne";
 import { LeagueRegistrationForm } from "@/components/LeagueRegistrationForm";
 import { LocalDateTime } from "@/components/LocalDateTime";
 
@@ -35,16 +38,22 @@ async function loadRegistrationContext(id: string) {
   const registeredCount = countRow?.count ?? 0;
   const nowMs = Date.now();
 
+  const reigningKingUsername =
+    reigningKing?.lichessUsernameDisplay ??
+    league.reigningKingUsername ??
+    null;
+  const samplePlayer = await getSampleNonKingPlayer(
+    reigningKing?.lichessUsername ?? league.reigningKingUsername ?? null
+  );
+
   return {
     league,
     registeredCount,
     isOpen:
       league.status === "inscriptions" &&
       league.registrationClosesAt.getTime() > nowMs,
-    reigningKingUsername:
-      reigningKing?.lichessUsernameDisplay ??
-      league.reigningKingUsername ??
-      null,
+    reigningKingUsername,
+    samplePlayer,
   };
 }
 
@@ -63,7 +72,13 @@ export default async function LeagueRegistrationPage({
     notFound();
   }
 
-  const { league, registeredCount, isOpen, reigningKingUsername } = ctx;
+  const {
+    league,
+    registeredCount,
+    isOpen,
+    reigningKingUsername,
+    samplePlayer,
+  } = ctx;
 
   return (
     <div className="mx-auto max-w-lg space-y-6 animate-reveal">
@@ -101,6 +116,7 @@ export default async function LeagueRegistrationPage({
           leagueId={league.id}
           leagueName={league.name}
           reigningKingUsername={reigningKingUsername}
+          samplePlayer={samplePlayer}
         />
       )}
     </div>

@@ -6,7 +6,11 @@ import {
   resolveKnockoutGameSlot,
   type SeriesGameRecord,
 } from "@/lib/series";
-import { resolveThroneFromEvents, type ThroneEventInput } from "@/lib/throne";
+import {
+  pickSampleNonKingPlayer,
+  resolveThroneFromEvents,
+  type ThroneEventInput,
+} from "@/lib/throne";
 
 function makeDuelGame(
   gameNumber: number,
@@ -200,5 +204,43 @@ describe("Chronologie du Trône (Tournois + Duels)", () => {
     expect(throne.history[0]!.outcomeLabel).toContain("Nouveau Roi");
     expect(throne.history[1]!.outcomeLabel).toContain("1e défense");
     expect(throne.history[2]!.outcomeLabel).toContain("Tournoi du Roi");
+  });
+
+  it("choisit un joueur réel hors Roi en titre pour l'exemple d'inscription", () => {
+    const candidates = [
+      {
+        displayName: "Le Roi",
+        lichessUsername: "kinguser",
+        lichessUsernameDisplay: "KingUser",
+      },
+      {
+        displayName: "Amina",
+        lichessUsername: "amina_epac",
+        lichessUsernameDisplay: "Amina_EPAC",
+      },
+      {
+        displayName: "Amina (doublon)",
+        lichessUsername: "amina_epac",
+        lichessUsernameDisplay: "Amina_EPAC",
+      },
+      {
+        displayName: "Kofi",
+        lichessUsername: "kofi_chess",
+        lichessUsernameDisplay: "Kofi_Chess",
+      },
+    ];
+
+    // Index 0 après exclusion du Roi et déduplication -> Amina
+    expect(pickSampleNonKingPlayer(candidates, "KingUser", () => 0)).toEqual({
+      displayName: "Amina",
+      lichessUsernameDisplay: "Amina_EPAC",
+    });
+    // Index 1 -> Kofi
+    expect(pickSampleNonKingPlayer(candidates, "kinguser", () => 1)).toEqual({
+      displayName: "Kofi",
+      lichessUsernameDisplay: "Kofi_Chess",
+    });
+    // Si seul le Roi est présent -> null
+    expect(pickSampleNonKingPlayer([candidates[0]!], "kinguser")).toBeNull();
   });
 });

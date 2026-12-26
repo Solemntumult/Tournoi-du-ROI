@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import { desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
+  challengerPlayers,
   games,
   matches,
   players,
@@ -347,4 +349,81 @@ export async function loadThroneState(): Promise<ThroneResolution> {
 export async function getCurrentReigningKing(): Promise<ReigningKingInfo | null> {
   const { currentKing } = await loadThroneState();
   return currentKing;
+}
+
+export interface SampleRegistrationPlayer {
+  displayName: string;
+  lichessUsernameDisplay: string;
+}
+
+/**
+ * Sélectionne un joueur réel (hors Roi en titre) pour servir d'exemple
+ * dans les formulaires d'inscription. Logique pure testable unitairement.
+ */
+export function pickSampleNonKingPlayer(
+  candidates: readonly {
+    displayName: string;
+    lichessUsername: string;
+    lichessUsernameDisplay: string;
+  }[],
+  excludedKingUsername: string | null,
+  randomIntFn: (maxExclusive: number) => number = (max) => crypto.randomInt(max)
+): SampleRegistrationPlayer | null {
+  const excluded = excludedKingUsername?.trim().toLowerCase() ?? null;
+  const seen = new Set<string>();
+  const eligible: SampleRegistrationPlayer[] = [];
+
+  for (const c of candidates) {
+    const normalized = c.lichessUsername.trim().toLowerCase();
+    if (!normalized || seen.has(normalized)) continue;
+    if (excluded && normalized === excluded) continue;
+    seen.add(normalized);
+    eligible.push({
+      displayName: c.displayName,
+      lichessUsernameDisplay: c.lichessUsernameDisplay,
+    });
+  }
+
+  if (eligible.length === 0) return null;
+  const chosen = eligible[randomIntFn(eligible.length)]!;
+  return chosen;
+}
+
+/**
+ * Charge depuis PostgreSQL un joueur réel du club (hors Roi en titre)
+ * pour illustrer les champs d'inscription.
+ */
+export async function getSampleNonKingPlayer(
+  excludedKingUsername?: string | null
+): Promise<SampleRegistrationPlayer | null> {
+  const db = getDb();
+  if (!db) return null;
+
+  const kingUsername =
+    excludedKingUsername !== undefined
+      ? excludedKingUsername
+      : (await getCurrentReigningKing())?.lichessUsername ?? null;
+
+  const [tournamentRows, leagueRows] = await Promise.all([
+    db
+      .select({
+        displayName: players.displayName,
+        lichessUsername: players.lichessUsername,
+        lichessUsernameDisplay: players.lichessUsernameDisplay,
+      })
+      .from(players)
+      .orderBy(desc(players.createdAt))
+      .limit(40),
+    db
+      .select({
+        displayName: challengerPlayers.displayName,
+        lichessUsername: challengerPlayers.lichessUsername,
+        lichessUsernameDisplay: challengerPlayers.lichessUsernameDisplay,
+      })
+      .from(challengerPlayers)
+      .orderBy(desc(challengerPlayers.createdAt))
+      .limit(40),
+  ]);
+
+  return pickSampleNonKingPlayer([...leagueRows, ...tournamentRows], kingUsername);
 }
